@@ -17,7 +17,7 @@ export function Escudo({
       width={tamanho}
       height={tamanho}
       priority={prioridade}
-      className={className}
+      className={`rounded-[16%] shadow-md ring-1 ring-white/25 ${className ?? ""}`}
       style={{ width: tamanho, height: "auto" }}
     />
   );
