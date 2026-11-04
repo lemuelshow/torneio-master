@@ -15,7 +15,7 @@ export function Escudo({
       src="/logo.png"
       alt="Futevôlei Master Brasil"
       width={tamanho}
-      height={Math.round((tamanho * 721) / 813)}
+      height={tamanho}
       priority={prioridade}
       className={className}
       style={{ width: tamanho, height: "auto" }}

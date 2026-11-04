@@ -151,8 +151,8 @@ function cabecalho(
   doc.rect(0, y0, LARGURA, meia ? 2.5 : 3, "F");
 
   if (meia) {
-    // escudo de 14 mm de altura, na proporção do original de 22 × 19,5
-    if (escudo) doc.addImage(escudo, "PNG", MARGEM, y0 + 4.5, 15.8, 14, "escudo", "FAST");
+    // escudo quadrado de 14 mm
+    if (escudo) doc.addImage(escudo, "PNG", MARGEM, y0 + 4.5, 14, 14, "escudo", "FAST");
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
@@ -177,7 +177,7 @@ function cabecalho(
     return y0 + 23;
   }
 
-  if (escudo) doc.addImage(escudo, "PNG", MARGEM, y0 + 8, 22, 19.5, "escudo", "FAST");
+  if (escudo) doc.addImage(escudo, "PNG", MARGEM, y0 + 8, 19.5, 19.5, "escudo", "FAST");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
