@@ -678,6 +678,36 @@ export const formatoDo = (campeonato: Campeonato): Formato =>
 export const ehDuplasFechadas = (campeonato: Campeonato) =>
   formatoDo(campeonato) === "duplas_fechadas";
 
+/* ---------------------------------- Etapa de Duplas Fechadas (2ª etapa) */
+
+/** Este registro é a 2ª etapa de outro torneio, e não um torneio próprio? */
+export const ehEtapaDoTorneio = (campeonato: Campeonato) => Boolean(campeonato.principalId);
+
+/** Etapa de Duplas Fechadas aberta a partir do torneio, se houver. */
+export const etapaDuplasDe = (estado: Estado, campeonatoId: string) =>
+  estado.campeonatos.find((c) => c.principalId === campeonatoId);
+
+/** Sufixo do nome da 2ª etapa — aparece nas súmulas e na planilha. */
+export const SUFIXO_ETAPA_DUPLAS = " · Duplas fechadas";
+
+/**
+ * A Etapa de Duplas Fechadas só nasce de um torneio de sorteio com a chave
+ * final decidida (ou já encerrado), e uma única vez.
+ */
+export function podeAbrirEtapaDuplas(
+  estado: Estado,
+  campeonato: Campeonato
+): { ok: boolean; motivo?: string } {
+  if (ehEtapaDoTorneio(campeonato) || ehDuplasFechadas(campeonato))
+    return { ok: false, motivo: "Só um torneio de sorteio abre a etapa de duplas fechadas." };
+  if (etapaDuplasDe(estado, campeonato.id))
+    return { ok: false, motivo: "A etapa de duplas fechadas já foi aberta." };
+  if (campeonato.etapa === "encerrado") return { ok: true };
+  if (campeonato.etapa !== "final")
+    return { ok: false, motivo: "Chegue à chave final primeiro." };
+  return podeAvancar(estado, campeonato);
+}
+
 /** Quantos ocupantes cabem num grupo: atletas no sorteio, duplas no outro. */
 export const tamanhoDoGrupo = (campeonato: Campeonato) =>
   ehDuplasFechadas(campeonato)

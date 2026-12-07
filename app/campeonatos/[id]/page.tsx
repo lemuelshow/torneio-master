@@ -5,11 +5,13 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import {
   ArrowLeft, ArrowRight, CalendarDays, ChevronLeft, Flag, Layers, MapPin, Pencil,
-  Save, Wallet,
+  Save, Undo2, Users2, Wallet,
 } from "lucide-react";
 import { useDados, dataBr } from "@/lib/cliente";
-import { formatoDo, indiceEtapa, podeAvancar } from "@/lib/regras";
-import { etapasDoFormato, type Etapa, type Formato } from "@/lib/tipos";
+import {
+  etapaDuplasDe, formatoDo, indiceEtapa, podeAbrirEtapaDuplas, podeAvancar,
+} from "@/lib/regras";
+import { etapasDoFormato, type Campeonato, type Etapa, type Formato } from "@/lib/tipos";
 import { Escudo, FaixaBandeira } from "@/components/Marca";
 import { Alerta, Botao, Campo, Card, Entrada, Selo, Titulo, Vazio } from "@/components/ui";
 import { EtapaParticipantes } from "@/components/etapas/Participantes";
@@ -39,33 +41,40 @@ const ACAO: Record<Formato, Record<Etapa, string>> = {
   },
 };
 
+type Fase = "torneio" | "duplas";
+
 export default function PaginaCampeonato() {
   const parametros = useParams<{ id: string }>();
   const id = String(parametros?.id ?? "");
   const { estado, executar, salvando } = useDados();
 
-  const campeonato = estado.campeonatos.find((c) => c.id === id);
+  // o link pode apontar para a própria etapa de duplas fechadas: a página é
+  // sempre a do torneio principal, com a 2ª etapa aberta
+  const doLink = estado.campeonatos.find((c) => c.id === id);
+  const principal = doLink?.principalId
+    ? (estado.campeonatos.find((c) => c.id === doLink.principalId) ?? doLink)
+    : doLink;
+  const etapaDuplas = principal ? etapaDuplasDe(estado, principal.id) : undefined;
 
-  const etapaAtual: Etapa = campeonato?.etapa ?? "participantes";
-  const [visao, setVisao] = useState<{ ancora: Etapa; escolhida: Etapa }>(() => ({
-    ancora: etapaAtual,
-    escolhida: etapaAtual === "encerrado" ? "final" : etapaAtual,
+  const [visaoFase, setVisaoFase] = useState<{ existe: boolean; fase: Fase }>(() => ({
+    existe: Boolean(etapaDuplas),
+    fase: etapaDuplas ? "duplas" : "torneio",
   }));
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(() => ({
-    nome: campeonato?.nome ?? "",
-    data: campeonato?.data ?? "",
-    local: campeonato?.local ?? "",
+    nome: principal?.nome ?? "",
+    data: principal?.data ?? "",
+    local: principal?.local ?? "",
   }));
 
-  // o campeonato avançou de etapa: a visão acompanha
-  if (visao.ancora !== etapaAtual)
-    setVisao({
-      ancora: etapaAtual,
-      escolhida: etapaAtual === "encerrado" ? "final" : etapaAtual,
+  // a etapa de duplas fechadas acabou de ser aberta (ou desfeita): a aba acompanha
+  if (visaoFase.existe !== Boolean(etapaDuplas))
+    setVisaoFase({
+      existe: Boolean(etapaDuplas),
+      fase: etapaDuplas ? "duplas" : "torneio",
     });
 
-  if (!campeonato)
+  if (!principal)
     return (
       <Vazio
         titulo="Torneio não encontrado"
@@ -81,23 +90,17 @@ export default function PaginaCampeonato() {
       />
     );
 
-  const formato = formatoDo(campeonato);
-  const duplasFechadas = formato === "duplas_fechadas";
-  const etapas = etapasDoFormato(formato);
-  const passos = etapas.filter((e) => e.chave !== "encerrado");
-  const acoes = ACAO[formato];
-
-  const encerrado = campeonato.etapa === "encerrado";
-  const posicaoAtual = indiceEtapa(campeonato.etapa, formato);
-  const permitido = podeAvancar(estado, campeonato);
-  const escolhida = visao.escolhida;
-
-  const avancar = () => executar("avancarEtapa", { campeonatoId: campeonato.id });
-  const voltar = () => executar("voltarEtapa", { campeonatoId: campeonato.id });
+  const atual = visaoFase.fase === "duplas" && etapaDuplas ? etapaDuplas : principal;
+  // o andamento do torneio inteiro é o da última etapa aberta
+  const ultima = etapaDuplas ?? principal;
+  const tituloDaEtapa = etapasDoFormato(formatoDo(ultima)).find(
+    (e) => e.chave === ultima.etapa
+  )?.titulo;
+  const torneioEncerrado = ultima.etapa === "encerrado";
 
   const salvarDados = async () => {
     const ok = await executar("salvarCampeonato", {
-      campeonato: { id: campeonato.id, ...form },
+      campeonato: { id: principal.id, ...form },
     });
     if (ok) setEditando(false);
   };
@@ -117,45 +120,50 @@ export default function PaginaCampeonato() {
               Torneios
             </Link>
             <h1 className="mt-0.5 truncate text-xl font-bold tracking-tight sm:text-2xl">
-              {campeonato.nome}
+              {principal.nome}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-marinho-100">
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="size-3.5 text-ouro-500" />
-                {dataBr(campeonato.data)}
+                {dataBr(principal.data)}
               </span>
-              {campeonato.local && (
+              {principal.local && (
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="size-3.5 text-ouro-500" />
-                  {campeonato.local}
+                  {principal.local}
                 </span>
               )}
               <span className="inline-flex items-center gap-1">
                 <Flag className="size-3.5 text-ouro-500" />
-                {etapas.find((e) => e.chave === campeonato.etapa)?.titulo}
+                {etapaDuplas ? "Duplas fechadas · " : ""}
+                {tituloDaEtapa}
               </span>
               <span className="inline-flex items-center gap-1">
                 <Layers className="size-3.5 text-ouro-500" />
-                {duplasFechadas ? "Duplas fechadas" : "Sorteio"}
+                {formatoDo(principal) === "duplas_fechadas"
+                  ? "Duplas fechadas"
+                  : etapaDuplas
+                    ? "Sorteio + Duplas fechadas"
+                    : "Sorteio"}
               </span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link href={`/financeiro/${campeonato.id}`}>
+            <Link href={`/financeiro/${principal.id}`}>
               <Botao variante="secundario" pequeno>
                 <Wallet className="size-3.5" />
                 Financeiro
               </Botao>
             </Link>
-            {!encerrado && (
+            {!torneioEncerrado && (
               <Botao
                 variante="secundario"
                 pequeno
                 onClick={() => {
                   setForm({
-                    nome: campeonato.nome,
-                    data: campeonato.data,
-                    local: campeonato.local,
+                    nome: principal.nome,
+                    data: principal.data,
+                    local: principal.local,
                   });
                   setEditando((v) => !v);
                 }}
@@ -204,6 +212,114 @@ export default function PaginaCampeonato() {
         </Card>
       )}
 
+      {/* ------------------------------------------- 1ª etapa × 2ª etapa */}
+      {etapaDuplas && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              {
+                fase: "torneio",
+                titulo: "1ª etapa · Sorteio",
+                descricao:
+                  principal.etapa === "encerrado"
+                    ? "Concluída — grupos, duplas sorteadas e chave final"
+                    : "Grupos, duplas sorteadas e chave final",
+              },
+              {
+                fase: "duplas",
+                titulo: "2ª etapa · Duplas fechadas",
+                descricao:
+                  etapaDuplas.etapa === "encerrado"
+                    ? "Concluída — torneio encerrado"
+                    : "Duplas formadas, grupos, classificação e chave",
+              },
+            ] as { fase: Fase; titulo: string; descricao: string }[]
+          ).map((aba) => {
+            const ativa = visaoFase.fase === aba.fase;
+            return (
+              <button
+                key={aba.fase}
+                onClick={() => setVisaoFase((v) => ({ ...v, fase: aba.fase }))}
+                className={`rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+                  ativa
+                    ? "border-ouro-500 bg-ouro-100 text-marinho-900 shadow-sm"
+                    : "border-line bg-surface text-ink hover:border-marinho-300"
+                }`}
+              >
+                <span className="block text-[14px] font-bold">{aba.titulo}</span>
+                <span className="mt-0.5 block text-[12px] text-ink-2">{aba.descricao}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <FluxoEtapas
+        key={atual.id}
+        campeonato={atual}
+        principal={principal}
+        temEtapaDuplas={Boolean(etapaDuplas)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Passos, painel e navegação de um fluxo — o do torneio ou o da etapa de
+ * duplas fechadas. Cada um guarda a própria etapa visualizada.
+ */
+function FluxoEtapas({
+  campeonato,
+  principal,
+  temEtapaDuplas,
+}: {
+  campeonato: Campeonato;
+  principal: Campeonato;
+  temEtapaDuplas: boolean;
+}) {
+  const { estado, executar, salvando } = useDados();
+
+  const etapaAtual: Etapa = campeonato.etapa;
+  const [visao, setVisao] = useState<{ ancora: Etapa; escolhida: Etapa }>(() => ({
+    ancora: etapaAtual,
+    escolhida: etapaAtual === "encerrado" ? "final" : etapaAtual,
+  }));
+
+  // o campeonato avançou de etapa: a visão acompanha
+  if (visao.ancora !== etapaAtual)
+    setVisao({
+      ancora: etapaAtual,
+      escolhida: etapaAtual === "encerrado" ? "final" : etapaAtual,
+    });
+
+  const formato = formatoDo(campeonato);
+  const duplasFechadas = formato === "duplas_fechadas";
+  const ehEtapaDuplas = Boolean(campeonato.principalId);
+  const etapas = etapasDoFormato(formato);
+  const passos = etapas.filter((e) => e.chave !== "encerrado");
+  const acoes = ACAO[formato];
+
+  const encerrado = campeonato.etapa === "encerrado";
+  const posicaoAtual = indiceEtapa(campeonato.etapa, formato);
+  const permitido = podeAvancar(estado, campeonato);
+  const podeAbrir = podeAbrirEtapaDuplas(estado, campeonato).ok;
+  const escolhida = visao.escolhida;
+  // a 1ª etapa fica travada enquanto a de duplas fechadas existir
+  const travadoPelaEtapaDuplas = !ehEtapaDuplas && temEtapaDuplas;
+
+  const avancar = () => executar("avancarEtapa", { campeonatoId: campeonato.id });
+  const voltar = () => executar("voltarEtapa", { campeonatoId: campeonato.id });
+  const abrirEtapaDuplas = () =>
+    executar("abrirEtapaDuplas", { campeonatoId: campeonato.id });
+  const desfazerEtapaDuplas = () => {
+    const confirmar = window.confirm(
+      "Desfazer a etapa de duplas fechadas? As duplas montadas nela serão apagadas e o torneio volta para a chave final."
+    );
+    if (confirmar) executar("desfazerEtapaDuplas", { campeonatoId: principal.id });
+  };
+
+  return (
+    <>
       {/* ----------------------------------------------------------- passos */}
       <nav className="scroll-x overflow-x-auto">
         <ol className="flex min-w-max items-stretch gap-2">
@@ -215,9 +331,7 @@ export default function PaginaCampeonato() {
               <li key={passo.chave} className="flex-1">
                 <button
                   disabled={!alcancado}
-                  onClick={() =>
-                    setVisao((v) => ({ ...v, escolhida: passo.chave }))
-                  }
+                  onClick={() => setVisao((v) => ({ ...v, escolhida: passo.chave }))}
                   className={`h-full w-56 rounded-xl border px-3 py-2.5 text-left transition-colors ${
                     ativo
                       ? "border-marinho-600 bg-marinho-600 text-white shadow-sm"
@@ -254,12 +368,20 @@ export default function PaginaCampeonato() {
         </ol>
       </nav>
 
-      {encerrado && (
-        <Alerta tom="info">
-          Torneio <strong>encerrado</strong>. Os dados ficam disponíveis para consulta
-          e continuam na planilha. Use “Voltar etapa” se precisar reabrir a chave final.
-        </Alerta>
-      )}
+      {encerrado &&
+        (travadoPelaEtapaDuplas ? (
+          <Alerta tom="info">
+            <strong>1ª etapa concluída.</strong> O torneio continua na{" "}
+            <strong>2ª etapa · Duplas fechadas</strong>. Os dados desta etapa ficam
+            disponíveis para consulta.
+          </Alerta>
+        ) : (
+          <Alerta tom="info">
+            Torneio <strong>encerrado</strong>. Os dados ficam disponíveis para consulta
+            e continuam na planilha. Use “Voltar etapa” se precisar reabrir a chave final
+            {podeAbrir && <> ou abra a <strong>Etapa Duplas Fechadas</strong></>}.
+          </Alerta>
+        ))}
 
       {/* ---------------------------------------------------------- painel */}
       <div>
@@ -279,9 +401,7 @@ export default function PaginaCampeonato() {
         {escolhida === "duplas" && !duplasFechadas && (
           <EtapaDuplas campeonato={campeonato} bloqueado={encerrado} />
         )}
-        {escolhida === "final" && (
-          <EtapaFinal campeonato={campeonato} bloqueado={encerrado} />
-        )}
+        {escolhida === "final" && <EtapaFinal campeonato={campeonato} bloqueado={encerrado} />}
       </div>
 
       {/* ------------------------------------------------------- navegação */}
@@ -289,7 +409,11 @@ export default function PaginaCampeonato() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[12px] font-bold uppercase tracking-wide text-marinho-600">
-              Etapa atual
+              {ehEtapaDuplas
+                ? "Etapa atual · duplas fechadas"
+                : temEtapaDuplas
+                  ? "Etapa atual · 1ª etapa"
+                  : "Etapa atual"}
             </p>
             <p className="flex items-center gap-2 text-[14px] font-bold text-marinho-800">
               {etapas.find((e) => e.chave === campeonato.etapa)?.titulo}
@@ -306,23 +430,37 @@ export default function PaginaCampeonato() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {posicaoAtual > 0 && (
+            {ehEtapaDuplas && posicaoAtual === 0 && (
+              <Botao variante="secundario" onClick={desfazerEtapaDuplas} disabled={salvando}>
+                <Undo2 className="size-4" />
+                Desfazer etapa de duplas fechadas
+              </Botao>
+            )}
+            {posicaoAtual > 0 && !travadoPelaEtapaDuplas && (
               <Botao variante="secundario" onClick={voltar} disabled={salvando}>
                 <ArrowLeft className="size-4" />
                 Voltar etapa
               </Botao>
             )}
-            <Botao
-              variante={campeonato.etapa === "final" ? "verde" : "primario"}
-              onClick={avancar}
-              disabled={salvando || encerrado || !permitido.ok}
-            >
-              {acoes[campeonato.etapa]}
-              <ArrowRight className="size-4" />
-            </Botao>
+            {podeAbrir && (
+              <Botao variante="ouro" onClick={abrirEtapaDuplas} disabled={salvando}>
+                <Users2 className="size-4" />
+                Etapa Duplas Fechadas
+              </Botao>
+            )}
+            {!(encerrado && (podeAbrir || travadoPelaEtapaDuplas)) && (
+              <Botao
+                variante={campeonato.etapa === "final" ? "verde" : "primario"}
+                onClick={avancar}
+                disabled={salvando || encerrado || !permitido.ok}
+              >
+                {acoes[campeonato.etapa]}
+                <ArrowRight className="size-4" />
+              </Botao>
+            )}
           </div>
         </div>
       </Card>
-    </div>
+    </>
   );
 }

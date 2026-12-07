@@ -130,6 +130,13 @@ export interface Campeonato {
   etapa: Etapa;
   criadoEm: string;
   observacoes: string;
+  /**
+   * Vazio no torneio comum. Preenchido, este registro é a "Etapa de Duplas
+   * Fechadas" do torneio indicado: aparece dentro da página dele como 2ª etapa,
+   * fica fora da lista de torneios e não entra no financeiro (a inscrição já foi
+   * paga no torneio principal).
+   */
+  principalId: string;
 }
 
 /** Inscrição de um atleta em um campeonato, com as 4 parcelas. */

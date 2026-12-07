@@ -51,6 +51,7 @@ export const ABAS = {
     c("formato", "Formato", 18),
     c("duplasPorGrupo", "Duplas por grupo", 18, "numero"),
     c("corteDeClassificacao", "Classificados por grupo", 22),
+    c("principalId", "Etapa do torneio (ID)", 22),
   ],
   atletas: [
     c("id", "ID", 16),
@@ -357,6 +358,7 @@ export async function lerEstado(): Promise<Estado> {
       corteDeClassificacao: paraCorte(x.corteDeClassificacao),
       criadoEm: x.criadoEm,
       observacoes: x.observacoes,
+      principalId: (x.principalId ?? "").trim(),
     })
   );
 

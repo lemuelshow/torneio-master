@@ -346,6 +346,7 @@ export async function lerEstadoGoogle(): Promise<Estado> {
       corteDeClassificacao: paraCorte(x.corteDeClassificacao),
       criadoEm: dataIso(x.criadoEm),
       observacoes: x.observacoes,
+      principalId: (x.principalId ?? "").trim(),
     })
   );
 

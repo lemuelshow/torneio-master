@@ -3,9 +3,10 @@ import { NextResponse } from "next/server";
 import { erroDeArmazenamento, gravarEstado, lerEstado } from "@/lib/armazenamento";
 import { COOKIE_OFFLINE } from "@/lib/constantes";
 import {
-  ORDEM_ETAPAS, categoriaDaDupla, categoriasAtivas, categoriasDoCampeonato,
-  chaveDoIntegrante, ehDuplasFechadas, gerarChaveCruzamento, gerarMataMata,
-  jogosDoGrupo, novoId, ordemEtapas, podeAvancar, propagarMataMata, sortearDuplas,
+  ORDEM_ETAPAS, SUFIXO_ETAPA_DUPLAS, categoriaDaDupla, categoriasAtivas,
+  categoriasDoCampeonato, chaveDoIntegrante, ehDuplasFechadas, etapaDuplasDe,
+  gerarChaveCruzamento, gerarMataMata, jogosDoGrupo, novoId, ordemEtapas,
+  podeAbrirEtapaDuplas, podeAvancar, propagarMataMata, sortearDuplas,
   sortearGrupos, sortearGruposDeDuplas,
 } from "@/lib/regras";
 import { chaveDeNome, normalizarNome } from "@/lib/texto";
@@ -255,6 +256,7 @@ export async function POST(request: Request) {
         etapa: "participantes",
         criadoEm: hoje(),
         observacoes: texto(x.observacoes),
+        principalId: "",
       };
       estado.campeonatos.push(campeonato);
       break;
@@ -282,14 +284,81 @@ export async function POST(request: Request) {
           : estado.campeonatos[indice].corteDeClassificacao,
         observacoes: texto(x.observacoes),
       };
+      // a etapa de duplas fechadas acompanha nome, data (idade!) e local do torneio
+      const principal = estado.campeonatos[indice];
+      estado.campeonatos = estado.campeonatos.map((c) =>
+        c.principalId === principal.id
+          ? {
+              ...c,
+              nome: principal.nome + SUFIXO_ETAPA_DUPLAS,
+              data: principal.data,
+              local: principal.local,
+            }
+          : c
+      );
       break;
     }
 
     case "excluirCampeonato": {
       const id = texto(corpo.id);
-      estado.campeonatos = estado.campeonatos.filter((c) => c.id !== id);
-      estado.participantes = estado.participantes.filter((p) => p.campeonatoId !== id);
-      limparDaEtapa(estado, id, "grupos");
+      // excluir o torneio leva junto a etapa de duplas fechadas dele
+      const ids = [id, ...estado.campeonatos.filter((c) => c.principalId === id).map((c) => c.id)];
+      for (const alvo of ids) {
+        estado.campeonatos = estado.campeonatos.filter((c) => c.id !== alvo);
+        estado.participantes = estado.participantes.filter((p) => p.campeonatoId !== alvo);
+        limparDaEtapa(estado, alvo, "grupos");
+      }
+      break;
+    }
+
+    /* ------------------------------------- etapa de duplas fechadas (2ª) */
+    case "abrirEtapaDuplas": {
+      const campeonatoId = texto(corpo.campeonatoId);
+      const indice = estado.campeonatos.findIndex((c) => c.id === campeonatoId);
+      if (indice < 0) return erro("Campeonato não encontrado.", 404);
+      const principal = estado.campeonatos[indice];
+      const permitido = podeAbrirEtapaDuplas(estado, principal);
+      if (!permitido.ok) return erro(permitido.motivo ?? "Não é possível abrir a etapa agora.");
+
+      estado.campeonatos.push({
+        id: novoId("CP"),
+        nome: principal.nome + SUFIXO_ETAPA_DUPLAS,
+        data: principal.data,
+        local: principal.local,
+        // a inscrição já foi paga no torneio principal
+        valorInscricao: 0,
+        atletasPorGrupo: principal.atletasPorGrupo,
+        duplasPorGrupo: principal.duplasPorGrupo || 3,
+        formato: "duplas_fechadas",
+        corteDeClassificacao: principal.corteDeClassificacao,
+        etapa: "participantes",
+        criadoEm: hoje(),
+        observacoes: "",
+        principalId: principal.id,
+      });
+      // a 1ª etapa termina aqui: a chave final dela fica fechada para consulta
+      estado.campeonatos[indice] = { ...principal, etapa: "encerrado" };
+      avisos.push("Etapa de duplas fechadas aberta. Monte as duplas para começar.");
+      break;
+    }
+
+    case "desfazerEtapaDuplas": {
+      const campeonatoId = texto(corpo.campeonatoId);
+      const indice = estado.campeonatos.findIndex((c) => c.id === campeonatoId);
+      if (indice < 0) return erro("Campeonato não encontrado.", 404);
+      const etapa = etapaDuplasDe(estado, campeonatoId);
+      if (!etapa) return erro("Este torneio não tem etapa de duplas fechadas.");
+      if (etapa.etapa !== "participantes")
+        return erro(
+          "Volte a etapa de duplas fechadas até a inscrição das duplas antes de desfazê-la."
+        );
+      estado.campeonatos = estado.campeonatos.filter((c) => c.id !== etapa.id);
+      estado.participantes = estado.participantes.filter((p) => p.campeonatoId !== etapa.id);
+      limparDaEtapa(estado, etapa.id, "grupos");
+      estado.campeonatos = estado.campeonatos.map((c) =>
+        c.id === campeonatoId ? { ...c, etapa: "final" } : c
+      );
+      avisos.push("Etapa de duplas fechadas desfeita. O torneio voltou para a chave final.");
       break;
     }
 
@@ -1108,6 +1177,10 @@ export async function POST(request: Request) {
       const ordem = ordemEtapas(duplasFechadas ? "duplas_fechadas" : "sorteio");
       const posicao = ordem.indexOf(campeonato.etapa);
       if (posicao <= 0) return erro("O campeonato já está na primeira etapa.");
+      if (etapaDuplasDe(estado, campeonatoId))
+        return erro(
+          "A etapa de duplas fechadas já foi aberta. Desfaça-a antes de reabrir a 1ª etapa."
+        );
 
       const anterior = ordem[posicao - 1];
       // volta preservando o que a etapa anterior produz; nas duplas fechadas as

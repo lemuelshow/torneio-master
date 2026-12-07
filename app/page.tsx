@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { useDados, dataBr, dinheiro } from "@/lib/cliente";
 import { etapasDoFormato, type Etapa, type Formato } from "@/lib/tipos";
-import { formatoDo } from "@/lib/regras";
+import { etapaDuplasDe, formatoDo } from "@/lib/regras";
 import { Escudo, FaixaBandeira } from "@/components/Marca";
 import {
   Alerta, Botao, Campo, Card, Entrada, Paginacao, Selo, Titulo, usePaginacao, Vazio,
@@ -57,18 +57,21 @@ export default function Campeonatos() {
 
   const lista = useMemo(
     () =>
-      [...estado.campeonatos]
+      // a etapa de duplas fechadas vive dentro do torneio, não como card próprio
+      estado.campeonatos
+        .filter((c) => !c.principalId)
         .sort((a, b) => b.data.localeCompare(a.data))
         .map((c) => {
           const participantes = participantesDe(c.id);
           return {
             ...c,
+            etapaDuplas: etapaDuplasDe(estado, c.id),
             participantes: participantes.length,
             quitados: participantes.filter((p) => p.parcelasPagas === 4).length,
             arrecadado: participantes.reduce((s, p) => s + p.totalPago, 0),
           };
         }),
-    [estado.campeonatos, participantesDe]
+    [estado, participantesDe]
   );
 
   const paginacao = usePaginacao(lista, 12);
@@ -268,9 +271,19 @@ export default function Campeonatos() {
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      <Selo tom={TOM_ETAPA[c.etapa]}>{rotuloEtapa(c.etapa, formato)}</Selo>
-                      <Selo tom={formato === "duplas_fechadas" ? "info" : "neutro"}>
-                        {formato === "duplas_fechadas" ? "Duplas fechadas" : "Sorteio"}
+                      {c.etapaDuplas ? (
+                        <Selo tom={TOM_ETAPA[c.etapaDuplas.etapa]}>
+                          {rotuloEtapa(c.etapaDuplas.etapa, "duplas_fechadas")}
+                        </Selo>
+                      ) : (
+                        <Selo tom={TOM_ETAPA[c.etapa]}>{rotuloEtapa(c.etapa, formato)}</Selo>
+                      )}
+                      <Selo tom={formato === "duplas_fechadas" || c.etapaDuplas ? "info" : "neutro"}>
+                        {formato === "duplas_fechadas"
+                          ? "Duplas fechadas"
+                          : c.etapaDuplas
+                            ? "2ª etapa · Duplas fechadas"
+                            : "Sorteio"}
                       </Selo>
                     </div>
                   </div>

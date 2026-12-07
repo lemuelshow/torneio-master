@@ -13,6 +13,11 @@ O botão de avanço faz o trabalho da etapa atual para todas as categorias:
 sorteia os grupos, fecha a classificação, sorteia as duplas e monta a chave.
 Também dá para voltar uma etapa — o que a etapa anterior produziu é preservado.
 
+Na chave final, com o campeão definido, aparecem dois botões: **"Encerrar
+torneio"** e **"Etapa Duplas Fechadas"**. O segundo abre, dentro do mesmo
+torneio, uma **2ª etapa** no formato de duplas fechadas (veja
+[Etapa de Duplas Fechadas](#etapa-de-duplas-fechadas)).
+
 **O banco de dados é uma planilha — em dois modos possíveis:**
 
 - **Online (padrão):** lê e grava direto numa planilha do Google Sheets, via
@@ -203,6 +208,26 @@ PDF termina com uma página de classificação geral. No **2º sorteio** sai a
 súmula da segunda fase: uma folha por divisão (Ouro e Prata) com as duplas
 fixas, os grupos de origem e os confrontos da chave — em branco, já na
 estrutura certa, enquanto o mata-mata não foi montado.
+
+## Etapa de Duplas Fechadas
+
+Depois que a chave final do torneio de sorteio tem campeão, o botão **"Etapa
+Duplas Fechadas"** (ao lado de "Encerrar torneio") abre a 2ª etapa:
+
+- A página do torneio ganha duas abas: **1ª etapa · Sorteio**, concluída e
+  travada para consulta, e **2ª etapa · Duplas fechadas**.
+- Na 2ª etapa o operador monta as duplas com quem jogou o torneio **ou com
+  atletas novos** (cadastro na própria tela), e segue o mesmo fluxo do formato
+  de duplas fechadas: grupos → classificação → chave final → encerrar.
+- **Sem cobrança:** a inscrição já foi paga no torneio, então a 2ª etapa não
+  aparece no Financeiro nem na lista de torneios.
+- **Desfazer:** enquanto a 2ª etapa estiver na inscrição das duplas, o botão
+  "Desfazer etapa de duplas fechadas" apaga a etapa e o torneio volta para a
+  chave final. Excluir o torneio leva a 2ª etapa junto.
+
+Na planilha, a 2ª etapa é uma linha da aba Campeonatos (nome com o sufixo
+"· Duplas fechadas") com a coluna **Etapa do torneio (ID)** apontando para o
+torneio principal; grupos, jogos, duplas e mata-mata dela usam o ID dessa linha.
 
 ## Pendências do documento
 

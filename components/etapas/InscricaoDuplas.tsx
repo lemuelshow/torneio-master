@@ -138,11 +138,19 @@ export function EtapaInscricaoDuplas({
 
   return (
     <div className="space-y-4">
-      <Alerta tom="info">
-        Neste formato a dupla entra fechada: os dois atletas jogam juntos da fase de
-        grupos até a final. A <strong>cobrança continua por atleta</strong> — os dois
-        entram no Financeiro com o valor e as parcelas do torneio.
-      </Alerta>
+      {campeonato.principalId ? (
+        <Alerta tom="info">
+          <strong>Etapa de duplas fechadas.</strong> Forme as duplas com quem jogou o
+          torneio ou com atletas novos — os dois jogam juntos da fase de grupos até a
+          final. Não há cobrança nesta etapa: a inscrição já foi paga no torneio.
+        </Alerta>
+      ) : (
+        <Alerta tom="info">
+          Neste formato a dupla entra fechada: os dois atletas jogam juntos da fase de
+          grupos até a final. A <strong>cobrança continua por atleta</strong> — os dois
+          entram no Financeiro com o valor e as parcelas do torneio.
+        </Alerta>
+      )}
 
       {!bloqueado && (
         <Card>
@@ -324,14 +332,21 @@ export function EtapaInscricaoDuplas({
           <h2 className="text-[15px] font-bold tracking-tight text-marinho-800">
             Duplas inscritas ({duplas.length})
           </h2>
-          <Link
-            href={`/financeiro/${campeonato.id}`}
-            className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-marinho-600 hover:underline"
-            title="Inscrições e parcelas ficam no Financeiro"
-          >
-            <Wallet className="size-3.5" />
-            Pagamentos no Financeiro
-          </Link>
+          {campeonato.principalId ? (
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
+              <Wallet className="size-3.5" />
+              Sem cobrança: a inscrição já foi paga no torneio
+            </span>
+          ) : (
+            <Link
+              href={`/financeiro/${campeonato.id}`}
+              className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-marinho-600 hover:underline"
+              title="Inscrições e parcelas ficam no Financeiro"
+            >
+              <Wallet className="size-3.5" />
+              Pagamentos no Financeiro
+            </Link>
+          )}
         </div>
 
         {duplas.length === 0 ? (

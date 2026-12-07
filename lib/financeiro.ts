@@ -46,7 +46,9 @@ const arredondar = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
  * entrou, quem ainda deve e em que mês cada parcela caiu.
  */
 export function calcularFinanceiro(estado: Estado): Financeiro {
-  const resumos: ResumoCampeonato[] = [...estado.campeonatos]
+  // a etapa de duplas fechadas não cobra: a inscrição foi paga no torneio principal
+  const resumos: ResumoCampeonato[] = estado.campeonatos
+    .filter((c) => !c.principalId)
     .sort((a, b) => b.data.localeCompare(a.data))
     .map((campeonato) => {
       const participantes = participantesDo(estado, campeonato.id);
@@ -74,7 +76,7 @@ export function calcularFinanceiro(estado: Estado): Financeiro {
   let semData = 0;
   for (const inscricao of estado.participantes) {
     const campeonato = estado.campeonatos.find((c) => c.id === inscricao.campeonatoId);
-    if (!campeonato) continue;
+    if (!campeonato || campeonato.principalId) continue;
     const valorParcela = (inscricao.valorTotal || campeonato.valorInscricao) / 4;
     ([1, 2, 3, 4] as const).forEach((n) => {
       const paga = inscricao[`p${n}` as "p1" | "p2" | "p3" | "p4"];
