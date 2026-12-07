@@ -32,9 +32,11 @@ O botão **"Utilizar offline"**, no canto superior direito, troca entre os
 dois. O botão **"Sincronizar"**, ao lado, busca de novo os dados mais
 recentes da fonte atual — útil para ver o que outro PC acabou de gravar.
 
-> Duas gravações praticamente ao mesmo tempo, de PCs diferentes, podem se
-> sobrescrever (a última que chegar prevalece). Numa operação normal, com uma
-> pessoa de cada vez mexendo em cada campeonato, isso raramente acontece.
+> No servidor online (Render), as gravações entram numa fila e são feitas uma
+> de cada vez — vários celulares/PCs lançando placar ao mesmo tempo não se
+> sobrescrevem. Já dois PCs locais (INICIAR.bat) gravando na mesma planilha do
+> Google praticamente no mesmo instante ainda podem se sobrescrever (a última
+> que chegar prevalece); numa operação normal isso raramente acontece.
 
 ## Rodar (localhost)
 
@@ -94,13 +96,29 @@ São uns 10-15 minutos, só no primeiro PC:
 5. Repita o passo 4 em cada PC adicional, com o mesmo ID e o mesmo arquivo de
    credencial — todos apontam para a mesma planilha.
 
-Não precisa editar nenhum arquivo nem variável de ambiente — fica tudo
-gravado localmente em `dados/conexao-google.json` (nunca é enviado para a
+Nos PCs locais não precisa editar nenhum arquivo nem variável de ambiente —
+fica tudo gravado localmente em `dados/conexao-google.json` (nunca é enviado para a
 planilha do Google, só usado para autenticar). Com **"Utilizar offline"
 desligado** (padrão), o sistema já lê e grava na planilha do Google assim que
 a conexão for salva. Se faltar a credencial, o ID, ou a internet, o sistema
 mostra o erro explicando o que falta — sem perder o que já estava gravado
 localmente, se houver.
+
+## Servidor online (Render) — variáveis de ambiente
+
+No Render o disco é apagado a cada deploy, então a conexão com o Google e a
+senha ficam em **variáveis de ambiente** (Render → serviço → **Environment**):
+
+| Variável | O que é |
+| --- | --- |
+| `SENHA_ACESSO` | Senha única para entrar no sistema. Com ela definida, toda página e toda API exigem login (tela `/login`; sessão de 30 dias, botão **Sair** no topo). Sem ela, o acesso fica aberto — é o caso dos PCs locais. |
+| `GOOGLE_PLANILHA_ID` | ID da planilha do Google (passo 1 acima). |
+| `GOOGLE_CREDENCIAIS` | Conteúdo inteiro do `.json` da conta de serviço (passo 2), colado como texto — ou o mesmo conteúdo em base64. |
+
+Com `GOOGLE_PLANILHA_ID` e `GOOGLE_CREDENCIAIS` definidas, elas têm prioridade
+sobre `dados/conexao-google.json` e a tela de Configurações só mostra o aviso
+de que a conexão vem do servidor. Trocar a senha (`SENHA_ACESSO`) derruba as
+sessões abertas — todo mundo entra de novo com a senha nova.
 
 ## Telas
 
@@ -198,7 +216,25 @@ aviso — ninguém que classificou fica fora.
 **Mata-mata.** Cruzamentos até a final; quando o número de duplas não fecha
 potência de 2, as sobrantes avançam direto (bye) e o sistema recusa placar em
 confronto sem as duas duplas. O vencedor de cada jogo é levado à fase seguinte
-automaticamente.
+automaticamente. Placar aceita só números inteiros de 0 a 99, e empate no
+mata-mata é recusado.
+
+**Duplas fechadas — grupos e corte.** O número de grupos sai do total de
+duplas dividido pelo tamanho escolhido (arredondado), sem nunca formar grupo
+com menos de 3 duplas — 7 duplas em grupos de 4 viram 2 grupos (4 e 3). Cabeças
+de chave ficam em grupos diferentes. No corte **"1º e 2º + melhores 3º"** a
+chave tem o menor tamanho potência de 2 que caiba todos os 1º e 2º, e os
+melhores 3º entram só para completar as vagas que sobram (3 grupos → 6 + 2
+melhores 3º = chave de 8). No corte **"só o 1º"** com um grupo só, a final é
+entre o 1º e o 2º.
+
+**Travas por etapa.** Cada etapa só aceita alterações enquanto o torneio está
+nela: depois do sorteio dos grupos não se inscreve nem remove participante
+pela lista, com a chave em andamento não se mexe em placar de grupo, e torneio
+encerrado não aceita mais placar. A fase de grupos não avança se algum grupo
+ficou sem jogos (ex.: sobra de atleta num grupo incompleto). "Voltar etapa",
+"Sortear novamente" e "Refazer chave" pedem confirmação, porque apagam o que
+foi lançado depois.
 
 **Súmulas.** Uma folha por grupo, com escudo no cabeçalho, faixa da bandeira e
 linhas de assinatura. Na **fase de grupos** a folha é só a lista de jogos, para
