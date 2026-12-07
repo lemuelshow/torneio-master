@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { CAMINHO_PLANILHA, erroDeArmazenamento, lerEstado } from "@/lib/armazenamento";
 import { COOKIE_OFFLINE } from "@/lib/constantes";
+import { COOKIE_SESSAO, acessoProtegido, sessaoValida } from "@/lib/acesso";
 import { configPadrao } from "@/lib/excel";
 import { categoriasAtivas } from "@/lib/regras";
 import { ProvedorDados } from "@/lib/cliente";
@@ -35,6 +36,14 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const offline = cookieStore.get(COOKIE_OFFLINE)?.value === "1";
 
+  // sem sessão (só a tela de login chega aqui assim): nada de dados na página
+  if (!sessaoValida(cookieStore.get(COOKIE_SESSAO)?.value))
+    return (
+      <html lang="pt-BR">
+        <body className="antialiased">{children}</body>
+      </html>
+    );
+
   let estado: Estado;
   let erro = "";
   try {
@@ -56,7 +65,7 @@ export default async function RootLayout({
             erro,
           }}
         >
-          <Shell>{children}</Shell>
+          <Shell protegido={acessoProtegido()}>{children}</Shell>
         </ProvedorDados>
       </body>
     </html>

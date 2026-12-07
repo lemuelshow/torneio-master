@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  createContext, useCallback, useContext, useMemo, useState,
+  createContext, useCallback, useContext, useMemo, useRef, useState,
   type ReactNode,
 } from "react";
 import type { Estado, LinhaClassificacao, ParticipanteCalculado } from "./tipos";
@@ -40,6 +40,27 @@ interface Ctx {
 const Contexto = createContext<Ctx | null>(null);
 
 /**
+ * Lê a resposta da API sem quebrar: sessão vencida leva ao login, e uma
+ * resposta que não é JSON (página de erro do servidor, proxy) vira uma
+ * mensagem clara em vez de "não foi possível falar com o servidor".
+ */
+async function lerResposta<T>(r: Response): Promise<T & { erro?: string }> {
+  if (r.status === 401) {
+    // recarga completa de propósito: o layout do servidor deixa de entregar os dados
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = "/login";
+    return { erro: "Sessão expirada. Entre de novo." } as T & { erro?: string };
+  }
+  try {
+    return (await r.json()) as T & { erro?: string };
+  } catch {
+    return { erro: `O servidor respondeu com erro (HTTP ${r.status}). Tente de novo.` } as T & {
+      erro?: string;
+    };
+  }
+}
+
+/**
  * O estado inicial vem do servidor: o layout lê a fonte certa (planilha do
  * Google, ou o arquivo local no modo offline) e passa por props. Sem fetch
  * no primeiro render e sem divergir na hidratação.
@@ -59,14 +80,21 @@ export function ProvedorDados({
   const [sincronizando, setSincronizando] = useState(false);
   const [mensagemSincronizacao, setMensagemSincronizacao] = useState("");
 
+  // cada gravação avança a versão; uma leitura que começou antes dela e
+  // chegou depois traria dados velhos de volta para a tela — é descartada
+  const versao = useRef(0);
+  const ocupado = useRef(false);
+
   const recarregar = useCallback(async (): Promise<boolean> => {
+    const versaoNoInicio = versao.current;
     try {
       const r = await fetch("/api/estado", { cache: "no-store" });
-      const json = (await r.json()) as Resposta;
+      const json = await lerResposta<Resposta>(r);
       if (!r.ok) {
         setErro(json.erro ?? "Falha ao ler os dados.");
         return false;
       }
+      if (versao.current !== versaoNoInicio) return true;
       setDados(json);
       setOffline(json.offline ?? false);
       setErro("");
@@ -79,6 +107,9 @@ export function ProvedorDados({
 
   const executar = useCallback(
     async (acao: string, extra: Record<string, unknown> = {}) => {
+      // clique duplo (ou duas ações ao mesmo tempo) não manda a segunda
+      if (ocupado.current) return false;
+      ocupado.current = true;
       setSalvando(true);
       setErro("");
       setAvisos([]);
@@ -88,11 +119,12 @@ export function ProvedorDados({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ acao, ...extra }),
         });
-        const json = (await r.json()) as Resposta & { ok?: boolean };
+        const json = await lerResposta<Resposta & { ok?: boolean }>(r);
         if (!r.ok || !json.ok) {
           setErro(json.erro ?? "A operação falhou.");
           return false;
         }
+        versao.current += 1;
         setDados((anterior) => ({ ...anterior, estado: json.estado }));
         setAvisos(json.avisos ?? []);
         return true;
@@ -100,6 +132,7 @@ export function ProvedorDados({
         setErro("Não foi possível falar com o servidor local.");
         return false;
       } finally {
+        ocupado.current = false;
         setSalvando(false);
       }
     },

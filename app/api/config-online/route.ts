@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import {
-  gravarConfiguracaoOnline, lerConfiguracaoOnline, statusConfiguracaoOnline,
+  conexaoViaAmbiente, gravarConfiguracaoOnline, lerConfiguracaoOnline, statusConfiguracaoOnline,
   type CredenciaisGoogle,
 } from "@/lib/configOnline";
+import { semAcesso } from "@/lib/acessoRota";
 import { invalidarTokenCache, listarAbasExistentes } from "@/lib/googleSheets";
 
 export const runtime = "nodejs";
@@ -10,18 +11,31 @@ export const dynamic = "force-dynamic";
 
 /** Status atual (sem nunca devolver a chave privada ao navegador). */
 export async function GET() {
+  const negado = await semAcesso();
+  if (negado) return negado;
   const status = await statusConfiguracaoOnline();
   return NextResponse.json(status);
 }
 
 /** Salva o ID da planilha + a credencial colada, e testa a conexão. */
 export async function POST(request: Request) {
+  const negado = await semAcesso();
+  if (negado) return negado;
   let corpo: { planilhaId?: unknown; credenciaisJson?: unknown };
   try {
     corpo = (await request.json()) as typeof corpo;
   } catch {
     return NextResponse.json({ erro: "Corpo inválido." }, { status: 400 });
   }
+
+  if (conexaoViaAmbiente())
+    return NextResponse.json(
+      {
+        erro:
+          "A conexão deste servidor vem das variáveis de ambiente GOOGLE_PLANILHA_ID e GOOGLE_CREDENCIAIS — altere lá, no painel da hospedagem.",
+      },
+      { status: 409 }
+    );
 
   const planilhaId = String(corpo.planilhaId ?? "").trim();
   const credenciaisTexto = String(corpo.credenciaisJson ?? "").trim();
