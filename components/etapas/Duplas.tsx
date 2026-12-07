@@ -29,6 +29,9 @@ export function EtapaDuplas({
     try {
       const { gerarPdfSumulasDuplas } = await import("@/lib/pdf");
       await gerarPdfSumulasDuplas({ estado, campeonato, categoria, divisao });
+    } catch (e) {
+      // antes um erro do gerador de PDF sumia em silêncio
+      window.alert(`Não foi possível gerar o PDF: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setGerando("");
     }
@@ -128,6 +131,9 @@ export function EtapaDuplas({
                           pequeno
                           disabled={salvando}
                           onClick={() =>
+                            window.confirm(
+                              `Sortear de novo as duplas de ${categoria} / ${divisao}? As duplas atuais desta divisão serão desfeitas.`
+                            ) &&
                             executar("sortearDuplas", {
                               campeonatoId: campeonato.id,
                               categoria,

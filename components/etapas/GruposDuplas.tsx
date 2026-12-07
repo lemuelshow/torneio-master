@@ -125,6 +125,9 @@ export function EtapaGruposDuplas({
         categoria: categoriaAlvo,
         emBranco: true,
       });
+    } catch (e) {
+      // antes um erro do gerador de PDF sumia em silêncio
+      window.alert(`Não foi possível gerar o PDF: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setGerandoSumula("");
     }

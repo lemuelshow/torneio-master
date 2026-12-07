@@ -368,6 +368,13 @@ export function EtapaParticipantes({
                   {!bloqueado && (
                     <button
                       onClick={() =>
+                        window.confirm(
+                          `Tirar ${p.nome} deste torneio?${
+                            p.parcelasPagas > 0
+                              ? ` As ${p.parcelasPagas} parcela(s) já pagas dele neste torneio também serão apagadas do Financeiro.`
+                              : ""
+                          }`
+                        ) &&
                         executar("removerParticipante", {
                           campeonatoId: campeonato.id,
                           atletaId: p.id,

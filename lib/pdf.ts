@@ -157,7 +157,8 @@ function cabecalho(
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.setTextColor(...MARINHO);
-    doc.text(campeonato.nome, MARGEM + 18, y0 + 10);
+    // nome longo (ex.: com " · Duplas fechadas") não pode invadir o destaque à direita
+    doc.text(caber(doc, campeonato.nome, LARGURA - 2 * MARGEM - 18 - 48), MARGEM + 18, y0 + 10);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
@@ -182,7 +183,7 @@ function cabecalho(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
   doc.setTextColor(...MARINHO);
-  doc.text(campeonato.nome, MARGEM + 26, y0 + 14);
+  doc.text(caber(doc, campeonato.nome, LARGURA - 2 * MARGEM - 26 - 52), MARGEM + 26, y0 + 14);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
@@ -247,6 +248,14 @@ function assinaturas(doc: jsPDF, slot: Slot): number {
 }
 
 /** Rodapé da folha inteira: linha e dois textos no pé da página. */
+/** Corta o texto (com reticências) para caber na largura, na fonte atual. */
+function caber(doc: jsPDF, texto: string, largura: number): string {
+  if (doc.getTextWidth(texto) <= largura) return texto;
+  let corte = texto;
+  while (corte.length > 1 && doc.getTextWidth(`${corte}…`) > largura) corte = corte.slice(0, -1);
+  return `${corte.trimEnd()}…`;
+}
+
 function rodapeInteiro(doc: jsPDF, campeonato: Campeonato, pagina: number, total: number) {
   doc.setDrawColor(...LINHA);
   doc.setLineWidth(0.3);
@@ -255,7 +264,11 @@ function rodapeInteiro(doc: jsPDF, campeonato: Campeonato, pagina: number, total
   doc.setFontSize(7.5);
   doc.setTextColor(...TINTA_3);
   doc.text(
-    `${campeonato.nome} · gerado em ${new Date().toLocaleString("pt-BR")}`,
+    caber(
+      doc,
+      `${campeonato.nome} · gerado em ${new Date().toLocaleString("pt-BR")}`,
+      LARGURA - 2 * MARGEM - 28
+    ),
     MARGEM,
     ALTURA - 9.5
   );
@@ -843,7 +856,8 @@ export async function gerarPdfSumulasDuplas({
   const grupoDe = new Map(
     estado.grupos
       .filter((g) => g.campeonatoId === campeonato.id)
-      .map((g) => [g.atletaId, g.grupo])
+      // nas duplas fechadas a vaga do grupo é da dupla (atletaId vem vazio)
+      .map((g) => [g.duplaId || g.atletaId, g.grupo])
   );
   const nomeDupla = (id: string | null) => {
     const d = id ? estado.duplas.find((x) => x.id === id) : undefined;
@@ -862,15 +876,18 @@ export async function gerarPdfSumulasDuplas({
   const sumulas: Sumula[] = chaves.map((chave) => {
     const [cat, div] = chave.split("||");
 
-    const daDivisao = duplas
-      .filter((d) => d.categoria === cat && d.divisao === div)
-      .sort((a, b) => a.numero - b.numero);
-
     const daChave = estado.mataMata
       .filter(
         (m) => m.campeonatoId === campeonato.id && m.categoria === cat && m.divisao === div
       )
       .sort((a, b) => a.ordemFase - b.ordemFase || a.jogo - b.jogo);
+
+    // com a chave montada, a súmula lista só quem se classificou para ela
+    const naChave = new Set(daChave.flatMap((m) => [m.duplaA, m.duplaB]).filter(Boolean));
+    const daDivisao = duplas
+      .filter((d) => d.categoria === cat && d.divisao === div)
+      .filter((d) => !chaveUnica || !naChave.size || naChave.has(d.id))
+      .sort((a, b) => a.numero - b.numero);
 
     return (folha, slot) => {
       const inicio = cabecalho(
@@ -895,7 +912,7 @@ export async function gerarPdfSumulasDuplas({
           String(d.numero),
           nome.get(d.atletaD) ?? d.atletaD,
           nome.get(d.atletaE) ?? d.atletaE,
-          [grupoDe.get(d.atletaD), grupoDe.get(d.atletaE)]
+          (chaveUnica ? [grupoDe.get(d.id)] : [grupoDe.get(d.atletaD), grupoDe.get(d.atletaE)])
             .filter((g): g is number => g !== undefined)
             .map((g) => `G${g}`)
             .join(" · "),

@@ -462,6 +462,8 @@ export function EtapaInscricaoDuplas({
       </Card>
 
       {excluindo && (
+        // o cartão aparece no fim da página: rola até ele (no celular ficava fora da tela)
+        <div ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}>
         <Card className="surge border-[color-mix(in_oklab,var(--color-erro)_30%,white)]">
           <Alerta tom="erro">
             Excluir a dupla{" "}
@@ -491,6 +493,7 @@ export function EtapaInscricaoDuplas({
             </Botao>
           </div>
         </Card>
+        </div>
       )}
     </div>
   );

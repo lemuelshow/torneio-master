@@ -314,6 +314,8 @@ export default function AtletasPage() {
       )}
 
       {excluindo && (
+        // o cartão aparece no fim da página: rola até ele (no celular ficava fora da tela)
+        <div ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}>
         <Card className="surge border-[color-mix(in_oklab,var(--color-erro)_30%,white)]">
           <Alerta tom="erro">
             Excluir{" "}
@@ -337,6 +339,7 @@ export default function AtletasPage() {
             </Botao>
           </div>
         </Card>
+        </div>
       )}
     </div>
   );

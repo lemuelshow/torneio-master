@@ -12,7 +12,7 @@ import {
   etapaDuplasDe, formatoDo, indiceEtapa, podeAbrirEtapaDuplas, podeAvancar,
 } from "@/lib/regras";
 import { etapasDoFormato, type Campeonato, type Etapa, type Formato } from "@/lib/tipos";
-import { Escudo, FaixaBandeira } from "@/components/Marca";
+import { FaixaBandeira } from "@/components/Marca";
 import { Alerta, Botao, Campo, Card, Entrada, Selo, Titulo, Vazio } from "@/components/ui";
 import { EtapaParticipantes } from "@/components/etapas/Participantes";
 import { EtapaGrupos } from "@/components/etapas/Grupos";
@@ -42,6 +42,17 @@ const ACAO: Record<Formato, Record<Etapa, string>> = {
 };
 
 type Fase = "torneio" | "duplas";
+
+/** O que se perde ao voltar de cada etapa — mostrado antes de confirmar. */
+const AVISO_AO_VOLTAR: Partial<Record<Etapa, string>> = {
+  grupos:
+    "Voltar para Participantes? Os grupos sorteados e todos os placares da fase de grupos serão apagados.",
+  classificacao:
+    "Voltar para a Fase de grupos? Os placares continuam; só o ajuste manual da classificação pode ser refeito.",
+  duplas: "Voltar para a Classificação? As duplas do 2º sorteio serão desfeitas.",
+  final: "Voltar da Chave final? A chave e todos os resultados do mata-mata serão apagados.",
+  encerrado: "Reabrir a Chave final? Os resultados continuam como estão.",
+};
 
 export default function PaginaCampeonato() {
   const parametros = useParams<{ id: string }>();
@@ -110,7 +121,6 @@ export default function PaginaCampeonato() {
       {/* ------------------------------------------------------- cabeçalho */}
       <section className="painel-marinho overflow-hidden rounded-2xl text-white shadow-lg">
         <div className="flex flex-wrap items-center gap-4 px-5 py-4 sm:px-6">
-          <Escudo tamanho={64} prioridade className="drop-shadow-lg" />
           <div className="min-w-0 flex-1">
             <Link
               href="/"
@@ -308,7 +318,12 @@ function FluxoEtapas({
   const travadoPelaEtapaDuplas = !ehEtapaDuplas && temEtapaDuplas;
 
   const avancar = () => executar("avancarEtapa", { campeonatoId: campeonato.id });
-  const voltar = () => executar("voltarEtapa", { campeonatoId: campeonato.id });
+  const voltar = () => {
+    if (!window.confirm(AVISO_AO_VOLTAR[campeonato.etapa] ?? "Voltar uma etapa?")) return;
+    executar("voltarEtapa", { campeonatoId: campeonato.id });
+  };
+  // cada painel só edita na etapa dele (o servidor também recusa fora dela)
+  const naEtapa = (...permitidas: Etapa[]) => !permitidas.includes(campeonato.etapa);
   const abrirEtapaDuplas = () =>
     executar("abrirEtapaDuplas", { campeonatoId: campeonato.id });
   const desfazerEtapaDuplas = () => {
@@ -387,21 +402,27 @@ function FluxoEtapas({
       <div>
         {escolhida === "participantes" &&
           (duplasFechadas ? (
-            <EtapaInscricaoDuplas campeonato={campeonato} bloqueado={encerrado} />
+            <EtapaInscricaoDuplas campeonato={campeonato} bloqueado={naEtapa("participantes")} />
           ) : (
-            <EtapaParticipantes campeonato={campeonato} bloqueado={encerrado} />
+            <EtapaParticipantes
+              campeonato={campeonato}
+              bloqueado={naEtapa("participantes", "grupos")}
+            />
           ))}
         {escolhida === "grupos" &&
           (duplasFechadas ? (
-            <EtapaGruposDuplas campeonato={campeonato} bloqueado={encerrado} />
+            <EtapaGruposDuplas
+              campeonato={campeonato}
+              bloqueado={naEtapa("grupos", "classificacao")}
+            />
           ) : (
-            <EtapaGrupos campeonato={campeonato} bloqueado={encerrado} />
+            <EtapaGrupos campeonato={campeonato} bloqueado={naEtapa("grupos", "classificacao")} />
           ))}
         {escolhida === "classificacao" && <EtapaClassificacao campeonato={campeonato} />}
         {escolhida === "duplas" && !duplasFechadas && (
-          <EtapaDuplas campeonato={campeonato} bloqueado={encerrado} />
+          <EtapaDuplas campeonato={campeonato} bloqueado={naEtapa("duplas")} />
         )}
-        {escolhida === "final" && <EtapaFinal campeonato={campeonato} bloqueado={encerrado} />}
+        {escolhida === "final" && <EtapaFinal campeonato={campeonato} bloqueado={naEtapa("final")} />}
       </div>
 
       {/* ------------------------------------------------------- navegação */}

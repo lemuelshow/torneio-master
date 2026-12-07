@@ -37,6 +37,9 @@ export function EtapaClassificacao({ campeonato }: { campeonato: Campeonato }) {
         const { gerarPdfSumulas } = await import("@/lib/pdf");
         await gerarPdfSumulas({ estado, campeonato, classificacao: linhas, categoria });
       }
+    } catch (e) {
+      // antes um erro do gerador de PDF sumia em silêncio
+      window.alert(`Não foi possível gerar o PDF: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setGerando("");
     }

@@ -451,6 +451,9 @@ export function EtapaGrupos({
         categoria: categoriaAlvo,
         emBranco: true,
       });
+    } catch (e) {
+      // antes um erro do gerador de PDF sumia em silêncio
+      window.alert(`Não foi possível gerar o PDF: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setGerandoSumula("");
     }
@@ -516,12 +519,18 @@ export function EtapaGrupos({
                       variante="secundario"
                       pequeno
                       disabled={salvando}
-                      onClick={() =>
+                      onClick={() => {
+                        if (
+                          !window.confirm(
+                            `Sortear de novo os grupos de ${categoria}? A composição atual e todos os placares lançados nessa categoria serão apagados.`
+                          )
+                        )
+                          return;
                         executar("sortearGrupos", {
                           campeonatoId: campeonato.id,
                           categoria,
-                        })
-                      }
+                        });
+                      }}
                     >
                       <Shuffle className="size-4" />
                       Sortear novamente

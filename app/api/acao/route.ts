@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { erroDeArmazenamento, gravarEstado, lerEstado } from "@/lib/armazenamento";
 import { COOKIE_OFFLINE } from "@/lib/constantes";
+import { naFila, semAcesso } from "@/lib/acessoRota";
 import {
   ORDEM_ETAPAS, SUFIXO_ETAPA_DUPLAS, categoriaDaDupla, categoriasAtivas,
   categoriasDoCampeonato, chaveDoIntegrante, ehDuplasFechadas, etapaDuplasDe,
@@ -34,6 +35,43 @@ const paraFormato = (v: unknown): Formato =>
 const paraCorte = (v: unknown): CorteDeClassificacao =>
   texto(v) === "1" ? "1" : texto(v) === "2+3" ? "2+3" : "2";
 const hoje = () => new Date().toISOString().slice(0, 10);
+
+/** Em que etapa(s) do torneio cada ação pode rodar. Ações fora daqui não dependem de etapa. */
+const ETAPAS_DA_ACAO: Record<string, Etapa[]> = {
+  adicionarParticipantes: ["participantes", "grupos"],
+  removerParticipante: ["participantes", "grupos"],
+  salvarDuplaInscrita: ["participantes"],
+  excluirDuplaInscrita: ["participantes"],
+  definirCabecaDeChave: ["participantes"],
+  salvarGrupos: ["grupos"],
+  adicionarAoGrupo: ["grupos"],
+  removerDoGrupo: ["grupos"],
+  sortearGrupos: ["grupos"],
+  salvarResultado: ["grupos", "classificacao"],
+  ajustarClassificacao: ["grupos", "classificacao"],
+  sortearDuplas: ["duplas"],
+  gerarMataMata: ["final"],
+  salvarResultadoMataMata: ["final"],
+};
+
+const NOME_DA_ETAPA: Record<Etapa, string> = {
+  participantes: "Participantes",
+  grupos: "Fase de grupos",
+  classificacao: "Classificação",
+  duplas: "2º sorteio",
+  final: "Chave final",
+  encerrado: "Encerrado",
+};
+
+/**
+ * Placar: inteiro de 0 a 99, ou vazio (apaga). Devolve undefined quando o
+ * valor é inválido — negativo, fracionado, texto.
+ */
+const placar = (v: unknown): number | null | undefined => {
+  const n = numero(v);
+  if (n === null) return null;
+  return Number.isInteger(n) && n >= 0 && n <= 99 ? n : undefined;
+};
 
 /**
  * Remove tudo que pertence a um campeonato a partir de uma etapa.
@@ -106,6 +144,12 @@ function inscreverAtletasDaDupla(estado: Estado, campeonato: Campeonato, dupla: 
 }
 
 export async function POST(request: Request) {
+  const negado = await semAcesso();
+  if (negado) return negado;
+  return naFila(() => processar(request));
+}
+
+async function processar(request: Request) {
   let corpo: Corpo;
   try {
     corpo = (await request.json()) as Corpo;
@@ -127,6 +171,29 @@ export async function POST(request: Request) {
     NextResponse.json({ erro: mensagem }, { status });
 
   const acharCampeonato = (id: string) => estado.campeonatos.find((x) => x.id === id);
+
+  // Trava por etapa: cada ação que mexe no torneio só vale na etapa dela. Antes
+  // dava para sortear os grupos de novo com a chave final em andamento (e
+  // perder a chave), lançar placar de grupo com o torneio encerrado etc.
+  const etapasPermitidas = ETAPAS_DA_ACAO[acao];
+  if (etapasPermitidas) {
+    const idDoJogo = texto(corpo.jogoId);
+    const campeonatoId =
+      texto(corpo.campeonatoId) ||
+      estado.jogos.find((j) => j.id === idDoJogo)?.campeonatoId ||
+      estado.mataMata.find((m) => m.id === idDoJogo)?.campeonatoId ||
+      "";
+    const campeonato = acharCampeonato(campeonatoId);
+    if (!campeonato) return erro("Campeonato não encontrado.", 404);
+    if (campeonato.etapa === "encerrado")
+      return erro("O torneio está encerrado. Use “Voltar etapa” se precisar reabrir.");
+    if (!etapasPermitidas.includes(campeonato.etapa)) {
+      const nomes = etapasPermitidas.map((e) => `“${NOME_DA_ETAPA[e]}”`).join(" ou ");
+      return erro(
+        `Isso só pode ser feito na etapa ${nomes}. O torneio está em “${NOME_DA_ETAPA[campeonato.etapa]}” — use “Voltar etapa” se precisar.`
+      );
+    }
+  }
 
   switch (acao) {
     /* ------------------------------------------------------ configuração */
@@ -227,7 +294,10 @@ export async function POST(request: Request) {
 
     case "excluirAtleta": {
       const id = texto(corpo.id);
-      const emCampeonato = estado.participantes.some((p) => p.atletaId === id);
+      const emCampeonato =
+        estado.participantes.some((p) => p.atletaId === id) ||
+        estado.duplas.some((d) => d.atletaD === id || d.atletaE === id) ||
+        estado.grupos.some((g) => g.atletaId === id);
       if (emCampeonato)
         return erro(
           "Este atleta participa de algum campeonato. Remova-o dos campeonatos antes de excluir da base."
@@ -399,17 +469,15 @@ export async function POST(request: Request) {
     case "removerParticipante": {
       const campeonatoId = texto(corpo.campeonatoId);
       const atletaId = texto(corpo.atletaId);
+      // já sorteado: sair do grupo pela lixeira do grupo, que refaz os jogos —
+      // tirar daqui deixava os jogos do grupo apontando para quem saiu
+      if (estado.grupos.some((g) => g.campeonatoId === campeonatoId && g.atletaId === atletaId))
+        return erro(
+          "Este atleta já está num grupo sorteado. Tire-o pelo ícone de lixeira no grupo, na Fase de grupos."
+        );
       estado.participantes = estado.participantes.filter(
         (p) => !(p.campeonatoId === campeonatoId && p.atletaId === atletaId)
       );
-      if (estado.grupos.some((g) => g.campeonatoId === campeonatoId && g.atletaId === atletaId)) {
-        estado.grupos = estado.grupos.filter(
-          (g) => !(g.campeonatoId === campeonatoId && g.atletaId === atletaId)
-        );
-        avisos.push(
-          "O atleta já estava em um grupo sorteado. Revise a composição dessa categoria."
-        );
-      }
       break;
     }
 
@@ -736,11 +804,11 @@ export async function POST(request: Request) {
     case "salvarResultado": {
       const indice = estado.jogos.findIndex((j) => j.id === texto(corpo.jogoId));
       if (indice < 0) return erro("Jogo não encontrado.", 404);
-      estado.jogos[indice] = {
-        ...estado.jogos[indice],
-        pontosA: numero(corpo.pontosA),
-        pontosB: numero(corpo.pontosB),
-      };
+      const pontosA = placar(corpo.pontosA);
+      const pontosB = placar(corpo.pontosB);
+      if (pontosA === undefined || pontosB === undefined)
+        return erro("Placar inválido: use números inteiros de 0 a 99.");
+      estado.jogos[indice] = { ...estado.jogos[indice], pontosA, pontosB };
       break;
     }
 
@@ -1014,11 +1082,13 @@ export async function POST(request: Request) {
           "Este confronto ainda não tem as duas duplas definidas — se for um bye, a dupla avança sem jogo."
         );
 
-      estado.mataMata[indice] = {
-        ...jogo,
-        pontosA: numero(corpo.pontosA),
-        pontosB: numero(corpo.pontosB),
-      };
+      const pontosA = placar(corpo.pontosA);
+      const pontosB = placar(corpo.pontosB);
+      if (pontosA === undefined || pontosB === undefined)
+        return erro("Placar inválido: use números inteiros de 0 a 99.");
+      if (pontosA !== null && pontosA === pontosB)
+        return erro("No mata-mata não existe empate — confira o placar.");
+      estado.mataMata[indice] = { ...jogo, pontosA, pontosB };
       const alvo = estado.mataMata[indice];
       const daChave = (m: typeof alvo) =>
         m.campeonatoId === alvo.campeonatoId &&

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Crown, FileDown, Shuffle } from "lucide-react";
 import { useDados } from "@/lib/cliente";
-import { ehDuplasFechadas, vencedorDoJogo } from "@/lib/regras";
+import { ehBye, ehDuplasFechadas, vencedorDoJogo } from "@/lib/regras";
 import type { Campeonato, Divisao, JogoMataMata } from "@/lib/tipos";
 import {
   Abas, Alerta, Botao, Card, IndicadorCategoria, Selo, Titulo, useAbaSelecionada, Vazio,
@@ -32,7 +32,7 @@ function Confronto({
   if (rascunho.assinatura !== assinatura)
     setRascunho({ assinatura, a: txt(jogo.pontosA), b: txt(jogo.pontosB) });
 
-  const bye = Boolean(jogo.duplaA) !== Boolean(jogo.duplaB);
+  const bye = ehBye(jogo);
   const completo = Boolean(jogo.duplaA && jogo.duplaB);
   const vencedor = vencedorDoJogo(jogo);
   const sujo = rascunho.a !== txt(jogo.pontosA) || rascunho.b !== txt(jogo.pontosB);
@@ -147,6 +147,9 @@ function Chave({
             pequeno
             disabled={salvando}
             onClick={() =>
+              window.confirm(
+                `Refazer a chave (${rotuloDaChave})? Os confrontos são montados de novo e todos os resultados já lançados nela serão apagados.`
+              ) &&
               executar("gerarMataMata", {
                 campeonatoId: campeonato.id,
                 categoria,
@@ -239,6 +242,9 @@ export function EtapaFinal({
         categoria: cat,
         chaveUnica: true,
       });
+    } catch (e) {
+      // antes um erro do gerador de PDF sumia em silêncio
+      window.alert(`Não foi possível gerar o PDF: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setGerando("");
     }

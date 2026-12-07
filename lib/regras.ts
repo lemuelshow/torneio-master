@@ -117,8 +117,8 @@ export function sortearGrupos(
   campeonatoId: string,
   categoria: string
 ): ResultadoSorteioGrupos {
-  const campeonato = estado.campeonatos.find((c) => c.id === campeonatoId);
-  const tamanho = campeonato?.atletasPorGrupo || 4;
+  // os 3 jogos com parceiro rotativo (AB×CD, AC×BD, AD×BC) só existem com 4
+  const tamanho = 4;
   const aptos = participantesDo(estado, campeonatoId).filter(
     (a) => a.ativo && a.categoria === categoria
   );
@@ -432,17 +432,47 @@ export function sortearDuplas(
     numero += 1;
   };
 
-  while (direitos.length && esquerdos.length) {
-    const d = direitos.shift()!;
-    let indice = esquerdos.findIndex((e) => e.grupo !== d.grupo);
-    if (indice === -1) indice = 0;
-    const e = esquerdos.splice(indice, 1)[0];
+  // Casamento máximo D×E entre grupos diferentes (algoritmo de Kuhn). O
+  // pareamento guloso de antes às vezes juntava dois do mesmo grupo dizendo
+  // que "não havia outra combinação" quando havia. As filas já vêm embaralhadas.
+  const parDoE: number[] = esquerdos.map(() => -1);
+  const tentar = (i: number, visto: boolean[]): boolean => {
+    for (let j = 0; j < esquerdos.length; j++) {
+      if (visto[j] || esquerdos[j].grupo === direitos[i].grupo) continue;
+      visto[j] = true;
+      if (parDoE[j] === -1 || tentar(parDoE[j], visto)) {
+        parDoE[j] = i;
+        return true;
+      }
+    }
+    return false;
+  };
+  direitos.forEach((_, i) => tentar(i, esquerdos.map(() => false)));
+  const parDoD: number[] = direitos.map(() => -1);
+  parDoE.forEach((i, j) => {
+    if (i >= 0) parDoD[i] = j;
+  });
+  // quem não achou par de outro grupo fica com um E livre do mesmo grupo
+  const esquerdosLivres = esquerdos.map((_, j) => j).filter((j) => parDoE[j] === -1);
+  parDoD.forEach((j, i) => {
+    if (j !== -1 || !esquerdosLivres.length) return;
+    const livre = esquerdosLivres.shift() as number;
+    parDoD[i] = livre;
+    parDoE[livre] = i;
+  });
+  direitos.forEach((d, i) => {
+    if (parDoD[i] === -1) return;
+    const e = esquerdos[parDoD[i]];
     if (e.grupo === d.grupo)
       avisos.push(
         `${categoria} / ${divisao} · dupla ${numero}: os dois vieram do grupo ${d.grupo} — não havia outra combinação.`
       );
     registrar(d.id, e.id);
-  }
+  });
+  const restoD = direitos.filter((_, i) => parDoD[i] === -1);
+  const restoE = esquerdos.filter((_, j) => parDoE[j] === -1);
+  direitos.splice(0, direitos.length, ...restoD);
+  esquerdos.splice(0, esquerdos.length, ...restoE);
 
   // Sobra de um lado só: em vez de deixar classificados fora, formam-se duplas
   // do mesmo lado — alguém joga fora da posição, e o sistema avisa.
@@ -508,15 +538,15 @@ export function gerarMataMata(
 
   const fases = montarFases(campeonatoId, categoria, divisao, tamanho);
 
-  const vagas: { jogo: JogoMataMata; lado: "A" | "B" }[] = [];
-  fases[0].forEach((jogo) => {
-    vagas.push({ jogo, lado: "A" });
-    vagas.push({ jogo, lado: "B" });
-  });
+  // as duplas já vêm embaralhadas: a i-ésima ocupa a vaga da "cabeça" i+1 na
+  // ordem clássica, e as vagas que sobram (byes) caem uma por jogo, contra as
+  // primeiras — nunca um jogo da primeira fase fica com os dois lados vazios
+  const ordem = ordemDeChaveamento(tamanho);
   duplas.forEach((dupla, i) => {
-    const vaga = vagas[i];
-    if (vaga.lado === "A") vaga.jogo.duplaA = dupla.id;
-    else vaga.jogo.duplaB = dupla.id;
+    const vaga = ordem.indexOf(i + 1);
+    const jogo = fases[0][Math.floor(vaga / 2)];
+    if (vaga % 2 === 0) jogo.duplaA = dupla.id;
+    else jogo.duplaB = dupla.id;
   });
 
   const avisos: string[] = [];
@@ -536,21 +566,61 @@ export function propagarMataMata(jogos: JogoMataMata[]): JogoMataMata[] {
     (a, b) => a.ordemFase - b.ordemFase || a.jogo - b.jogo
   );
 
+  // Jogos "mortos" nunca terão dupla: na 1ª fase, os dois lados vazios (só
+  // acontece em chaves montadas antes da distribuição de byes); depois, quando
+  // os dois jogos que o alimentam estão mortos. Um jogo com um lado morto é um
+  // bye tardio: a dupla do outro lado segue adiante.
+  const mortos = new Set<string>();
+  const alimentadores = new Map<string, JogoMataMata[]>();
+  for (const jogo of ordenados)
+    if (jogo.proximo)
+      alimentadores.set(jogo.proximo, [...(alimentadores.get(jogo.proximo) ?? []), jogo]);
+
+  // da fase 2 em diante, cada vaga é só o vencedor do jogo que a alimenta —
+  // sem vencedor ainda, a vaga fica vazia (limpa sobras de chaves antigas)
   for (const jogo of ordenados) {
-    const vencedor = vencedorDoJogo(jogo);
-    if (!vencedor || !jogo.proximo) continue;
+    const deEntrada = alimentadores.get(jogo.id) ?? [];
+    const ladoMorto =
+      jogo.ordemFase === 1
+        ? !jogo.duplaA && !jogo.duplaB
+        : deEntrada.length > 0 && deEntrada.every((f) => mortos.has(f.id));
+    if (ladoMorto) mortos.add(jogo.id);
+
+    if (!jogo.proximo) continue;
     const proximo = porId.get(jogo.proximo);
     if (!proximo) continue;
-    if (jogo.jogo % 2 === 1) proximo.duplaA = vencedor;
-    else proximo.duplaB = vencedor;
+
+    const temAlimentadorMorto = deEntrada.some((f) => mortos.has(f.id));
+    const vencedor = mortos.has(jogo.id)
+      ? null
+      : (vencedorDoJogo(jogo) ??
+        (temAlimentadorMorto && Boolean(jogo.duplaA) !== Boolean(jogo.duplaB)
+          ? (jogo.duplaA ?? jogo.duplaB)
+          : null));
+
+    const lado = jogo.jogo % 2 === 1 ? "duplaA" : "duplaB";
+    if (proximo[lado] !== vencedor) {
+      proximo[lado] = vencedor;
+      // a dupla daquela vaga mudou: o placar gravado era de outro confronto
+      proximo.pontosA = null;
+      proximo.pontosB = null;
+    }
   }
 
   return [...porId.values()];
 }
 
+/**
+ * Bye só existe na primeira fase. Dali em diante, um lado vazio é um jogo
+ * anterior ainda sem resultado — tratar como bye fazia a dupla atravessar a
+ * chave sozinha (e até sair campeã sem jogar).
+ */
+export const ehBye = (jogo: JogoMataMata) =>
+  jogo.ordemFase === 1 && Boolean(jogo.duplaA) !== Boolean(jogo.duplaB);
+
 export function vencedorDoJogo(jogo: JogoMataMata): string | null {
-  if (jogo.duplaA && !jogo.duplaB) return jogo.duplaA;
-  if (jogo.duplaB && !jogo.duplaA) return jogo.duplaB;
+  if (ehBye(jogo)) return jogo.duplaA ?? jogo.duplaB;
+  if (!jogo.duplaA || !jogo.duplaB) return null;
   if (jogo.pontosA === null || jogo.pontosB === null) return null;
   if (jogo.pontosA === jogo.pontosB) return null;
   return jogo.pontosA > jogo.pontosB ? jogo.duplaA : jogo.duplaB;
@@ -623,6 +693,26 @@ export function podeAvancar(
       const jogos = estado.jogos.filter((j) => j.campeonatoId === campeonato.id);
       if (!jogos.length)
         return { ok: false, motivo: "Nenhum jogo gerado — verifique a composição dos grupos." };
+      // grupo sem jogos (ex.: sorteio com sobra de atletas, grupo de 1): quem
+      // estava nele sumia do torneio sem aviso
+      const semJogos = [
+        ...new Set(
+          estado.grupos
+            .filter((g) => g.campeonatoId === campeonato.id)
+            .map((g) => `${g.categoria}|${g.grupo}`)
+        ),
+      ].filter(
+        (chave) => !jogos.some((j) => `${j.categoria}|${j.grupo}` === chave)
+      );
+      if (semJogos.length) {
+        const [categoria, grupo] = semJogos[0].split("|");
+        return {
+          ok: false,
+          motivo: `${categoria} · grupo ${grupo} está sem jogos (composição incompleta). ${
+            duplasFechadas ? "Sorteie de novo ou ajuste as duplas." : "Complete o grupo com 4 atletas."
+          }`,
+        };
+      }
       const faltando = jogos.filter((j) => j.pontosA === null || j.pontosB === null);
       if (faltando.length)
         return {
@@ -738,13 +828,15 @@ export const duplasInscritas = (estado: Estado, campeonatoId: string) =>
     .sort((a, b) => a.categoria.localeCompare(b.categoria) || a.numero - b.numero);
 
 /**
- * Como repartir N duplas em grupos de aproximadamente `alvo`. Nunca sai grupo
- * de 1 ou 2: o número de grupos é o piso da divisão e o resto engorda os
- * últimos. 10 em grupos de 3 → 3, 3 e 4; 8 → 4 e 4; 12 → 3, 3, 3 e 3.
+ * Como repartir N duplas em grupos de aproximadamente `alvo` (mínimo 3).
+ * Nunca sai grupo de 1 ou 2, e o tamanho fica o mais perto possível do alvo:
+ * 10 em grupos de 3 → 3, 3 e 4; 8 → 4 e 4; 7 em grupos de 4 → 3 e 4 (antes
+ * saía um grupo só, de 7).
  */
 export function tamanhosDosGrupos(total: number, alvo: number): number[] {
   if (total < 3) return [];
-  const quantidade = Math.max(1, Math.floor(total / Math.max(2, alvo)));
+  let quantidade = Math.max(1, Math.round(total / Math.max(3, alvo || 3)));
+  while (quantidade > 1 && Math.floor(total / quantidade) < 3) quantidade -= 1;
   const base = Math.floor(total / quantidade);
   const sobra = total % quantidade;
   return Array.from(
@@ -816,13 +908,17 @@ export function sortearGruposDeDuplas(
     jogos.push(...jogosDoGrupoDeDuplas(campeonatoId, categoria, numero, caixa));
   });
 
-  return {
-    grupos,
-    jogos,
-    avisos: [
-      `${categoria}: ${daCategoria.length} duplas em ${caixas.length} grupo(s) de ${tamanhos.join(", ")}.`,
-    ],
-  };
+  const avisos = [
+    `${categoria}: ${daCategoria.length} duplas em ${caixas.length} grupo(s) de ${tamanhos.join(", ")}.`,
+  ];
+  if (cabecas.length > caixas.length)
+    avisos.push(
+      `${categoria}: ${cabecas.length} cabeças de chave para ${caixas.length} grupo(s) — ${
+        cabecas.length - caixas.length
+      } delas entraram no sorteio comum e podem cair no grupo de outra cabeça. Desmarque algumas e sorteie de novo, se precisar.`
+    );
+
+  return { grupos, jogos, avisos };
 }
 
 /**
@@ -1000,15 +1096,20 @@ export function classificadosParaChave(
       }));
 
   const primeiros = daPosicao(1);
-  if (corte === "1") return [primeiros];
-
   const segundos = daPosicao(2);
+  // só o 1º passa, mas há um grupo só: sem o 2º não existe chave (travava)
+  if (corte === "1")
+    return primeiros.length >= 2 ? [primeiros] : [primeiros, segundos.slice(0, 2 - primeiros.length)];
+
   if (corte === "2") return [primeiros, segundos];
 
+  // os melhores 3ºs só completam a chave até a potência de 2 que já comporta
+  // 1ºs e 2ºs (6 → 8: entram 2). Antes a conta incluía todos os 3ºs e todos
+  // passavam (9 numa chave de 16, com 7 byes).
   const terceiros = daPosicao(3);
   const base = primeiros.length + segundos.length;
   let tamanho = 2;
-  while (tamanho < base + terceiros.length) tamanho *= 2;
+  while (tamanho < base) tamanho *= 2;
   const vagas = Math.max(0, Math.min(terceiros.length, tamanho - base));
   return [primeiros, segundos, terceiros.slice(0, vagas)];
 }

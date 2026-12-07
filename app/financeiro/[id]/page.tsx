@@ -22,8 +22,11 @@ type ChaveData = "dataP1" | "dataP2" | "dataP3" | "dataP4";
 
 export default function FinanceiroDoTorneio() {
   const parametros = useParams<{ id: string }>();
-  const id = String(parametros?.id ?? "");
+  const idDoLink = String(parametros?.id ?? "");
   const { estado, executar, salvando, participantesDe } = useDados();
+  // a etapa de duplas fechadas não cobra: o financeiro é sempre o do torneio principal
+  const id =
+    estado.campeonatos.find((c) => c.id === idDoLink)?.principalId || idDoLink;
 
   const [busca, setBusca] = useState("");
   const [situacao, setSituacao] = useState("todos");
