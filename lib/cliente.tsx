@@ -6,7 +6,6 @@ import {
 } from "react";
 import type { Estado, LinhaClassificacao, ParticipanteCalculado } from "./tipos";
 import { categoriasAtivas, classificar, participantesDo } from "./regras";
-import { COOKIE_OFFLINE } from "./constantes";
 
 interface Resposta {
   estado: Estado;
@@ -14,7 +13,6 @@ interface Resposta {
   planilha?: string;
   avisos?: string[];
   erro?: string;
-  offline?: boolean;
 }
 
 interface Ctx {
@@ -30,8 +28,6 @@ interface Ctx {
   recarregar: () => Promise<boolean>;
   executar: (acao: string, dados?: Record<string, unknown>) => Promise<boolean>;
   limparMensagens: () => void;
-  offline: boolean;
-  alternarOffline: () => Promise<void>;
   sincronizando: boolean;
   mensagemSincronizacao: string;
   sincronizar: () => Promise<void>;
@@ -40,17 +36,10 @@ interface Ctx {
 const Contexto = createContext<Ctx | null>(null);
 
 /**
- * Lê a resposta da API sem quebrar: sessão vencida leva ao login, e uma
- * resposta que não é JSON (página de erro do servidor, proxy) vira uma
+ * Lê a resposta da API sem quebrar: uma resposta que não é JSON (página de erro do servidor, proxy) vira uma
  * mensagem clara em vez de "não foi possível falar com o servidor".
  */
 async function lerResposta<T>(r: Response): Promise<T & { erro?: string }> {
-  if (r.status === 401) {
-    // recarga completa de propósito: o layout do servidor deixa de entregar os dados
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = "/login";
-    return { erro: "Sessão expirada. Entre de novo." } as T & { erro?: string };
-  }
   try {
     return (await r.json()) as T & { erro?: string };
   } catch {
@@ -61,8 +50,8 @@ async function lerResposta<T>(r: Response): Promise<T & { erro?: string }> {
 }
 
 /**
- * O estado inicial vem do servidor: o layout lê a fonte certa (planilha do
- * Google, ou o arquivo local no modo offline) e passa por props. Sem fetch
+ * O estado inicial vem do servidor: o layout lê o arquivo Excel local e
+ * passa por props. Sem fetch
  * no primeiro render e sem divergir na hidratação.
  */
 export function ProvedorDados({
@@ -76,7 +65,6 @@ export function ProvedorDados({
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(inicial.erro ?? "");
   const [avisos, setAvisos] = useState<string[]>([]);
-  const [offline, setOffline] = useState(inicial.offline ?? false);
   const [sincronizando, setSincronizando] = useState(false);
   const [mensagemSincronizacao, setMensagemSincronizacao] = useState("");
 
@@ -96,7 +84,6 @@ export function ProvedorDados({
       }
       if (versao.current !== versaoNoInicio) return true;
       setDados(json);
-      setOffline(json.offline ?? false);
       setErro("");
       return true;
     } catch {
@@ -139,7 +126,7 @@ export function ProvedorDados({
     []
   );
 
-  /** Busca de novo o estado da fonte atual — útil pra ver o que outro PC gravou. */
+  /** Relê o arquivo Excel — útil depois de editar a planilha à mão. */
   const sincronizar = useCallback(async () => {
     setSincronizando(true);
     setErro("");
@@ -149,17 +136,6 @@ export function ProvedorDados({
     if (ok) setMensagemSincronizacao("Dados atualizados.");
     setSincronizando(false);
   }, [recarregar]);
-
-  /** Troca a fonte (planilha do Google / arquivo local) e recarrega a partir dela. */
-  const alternarOffline = useCallback(async () => {
-    const novo = !offline;
-    document.cookie = `${COOKIE_OFFLINE}=${novo ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
-    setOffline(novo);
-    setMensagemSincronizacao("");
-    setErro("");
-    setAvisos([]);
-    await recarregar();
-  }, [offline, recarregar]);
 
   const estado = dados.estado;
 
@@ -185,8 +161,6 @@ export function ProvedorDados({
       setAvisos([]);
       setMensagemSincronizacao("");
     },
-    offline,
-    alternarOffline,
     sincronizando,
     mensagemSincronizacao,
     sincronizar,

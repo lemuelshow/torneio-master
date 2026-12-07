@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import "./globals.css";
 import { CAMINHO_PLANILHA, erroDeArmazenamento, lerEstado } from "@/lib/armazenamento";
-import { COOKIE_OFFLINE } from "@/lib/constantes";
-import { COOKIE_SESSAO, acessoProtegido, sessaoValida } from "@/lib/acesso";
 import { configPadrao } from "@/lib/excel";
 import { categoriasAtivas } from "@/lib/regras";
 import { ProvedorDados } from "@/lib/cliente";
@@ -33,23 +30,12 @@ const estadoVazio = (): Estado => ({
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const cookieStore = await cookies();
-  const offline = cookieStore.get(COOKIE_OFFLINE)?.value === "1";
-
-  // sem sessão (só a tela de login chega aqui assim): nada de dados na página
-  if (!sessaoValida(cookieStore.get(COOKIE_SESSAO)?.value))
-    return (
-      <html lang="pt-BR">
-        <body className="antialiased">{children}</body>
-      </html>
-    );
-
   let estado: Estado;
   let erro = "";
   try {
-    estado = await lerEstado(offline);
+    estado = await lerEstado();
   } catch (e) {
-    erro = erroDeArmazenamento(e, offline);
+    erro = erroDeArmazenamento(e);
     estado = estadoVazio();
   }
 
@@ -61,11 +47,10 @@ export default async function RootLayout({
             estado,
             categorias: categoriasAtivas(estado.config),
             planilha: CAMINHO_PLANILHA,
-            offline,
             erro,
           }}
         >
-          <Shell protegido={acessoProtegido()}>{children}</Shell>
+          <Shell>{children}</Shell>
         </ProvedorDados>
       </body>
     </html>

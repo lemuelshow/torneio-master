@@ -4,8 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import {
-  Download, FileSpreadsheet, LogOut, RefreshCw, Settings, Trophy, Users, Wallet,
-  Wifi, WifiOff,
+  Download, FileSpreadsheet, RefreshCw, Settings, Trophy, Users, Wallet,
 } from "lucide-react";
 import { useDados } from "@/lib/cliente";
 import { Alerta, cx } from "@/components/ui";
@@ -20,11 +19,11 @@ const NAV = [
 
 const GRUPOS = ["Competições", "Cadastro", "Sistema"];
 
-export function Shell({ children, protegido }: { children: ReactNode; protegido?: boolean }) {
+export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const {
     erro, avisos, salvando, estado, planilha, limparMensagens,
-    offline, alternarOffline, sincronizando, mensagemSincronizacao, sincronizar,
+    sincronizando, mensagemSincronizacao, sincronizar,
   } = useDados();
 
   const ativo = (href: string) =>
@@ -54,55 +53,16 @@ export function Shell({ children, protegido }: { children: ReactNode; protegido?
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={alternarOffline}
-                disabled={salvando || sincronizando}
-                title={
-                  offline
-                    ? "Modo offline: os dados ficam só no arquivo Excel local (não sincroniza com o Google)."
-                    : "Modo online: lê e grava direto na planilha do Google — compartilhada entre PCs."
-                }
-                className={cx(
-                  "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
-                  offline
-                    ? "border-ouro-500 bg-ouro-500 text-marinho-900"
-                    : "border-white/30 bg-white/10 text-white hover:bg-white/20"
-                )}
-              >
-                {offline ? <WifiOff className="size-3.5" /> : <Wifi className="size-3.5" />}
-                <span className="hidden sm:inline">Utilizar offline</span>
-              </button>
-              <button
-                type="button"
                 onClick={sincronizar}
                 disabled={sincronizando || salvando}
-                title={
-                  offline
-                    ? "Reler o arquivo Excel local"
-                    : "Buscar os dados mais recentes da planilha do Google (o que outro PC gravou, por exemplo)"
-                }
+                title="Reler o arquivo Excel (depois de editar a planilha à mão, por exemplo)"
                 className="flex items-center gap-1.5 rounded-full border border-white bg-white px-3 py-1.5 text-[12px] font-semibold text-marinho-800 transition-colors hover:bg-marinho-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <RefreshCw className={cx("size-3.5", sincronizando && "animate-spin")} />
                 <span className="hidden sm:inline">
-                  {sincronizando ? "Sincronizando…" : "Sincronizar"}
+                  {sincronizando ? "Atualizando…" : "Atualizar"}
                 </span>
               </button>
-              {protegido && (
-                <button
-                  type="button"
-                  title="Sair do sistema"
-                  onClick={async () => {
-                    await fetch("/api/login", { method: "DELETE" }).catch(() => {});
-                    // recarga completa de propósito: o layout do servidor deixa de entregar os dados
-                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-                    window.location.href = "/login";
-                  }}
-                  className="flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white transition-colors hover:bg-white/20"
-                >
-                  <LogOut className="size-3.5" />
-                  <span className="hidden sm:inline">Sair</span>
-                </button>
-              )}
             </div>
             <p className="hidden text-[11px] text-marinho-200 md:block">
               {salvando ? (
@@ -112,10 +72,8 @@ export function Shell({ children, protegido }: { children: ReactNode; protegido?
                 </span>
               ) : mensagemSincronizacao ? (
                 <span className="font-semibold text-verde-100">{mensagemSincronizacao}</span>
-              ) : offline ? (
-                "Banco de dados no arquivo Excel local"
               ) : (
-                "Banco de dados na planilha do Google"
+                "Banco de dados no arquivo Excel local"
               )}
             </p>
           </div>
@@ -173,15 +131,11 @@ export function Shell({ children, protegido }: { children: ReactNode; protegido?
             </a>
             <p
               className="mt-2 flex items-center gap-1.5 text-[10px] text-marinho-200/70"
-              title={offline ? planilha : "Planilha do Google (modo online)"}
+              title={planilha}
             >
               <FileSpreadsheet className="size-3 shrink-0" />
               <span className="truncate">
-                {offline
-                  ? planilha
-                    ? planilha.replace(/^.*[\\/]/, "")
-                    : "torneio.xlsx"
-                  : "Planilha do Google"}
+                {planilha ? planilha.replace(/^.*[\\/]/, "") : "torneio.xlsx"}
               </span>
             </p>
           </div>

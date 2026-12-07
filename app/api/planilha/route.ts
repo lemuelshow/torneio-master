@@ -1,20 +1,14 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { erroDeArmazenamento, lerEstado } from "@/lib/armazenamento";
-import { COOKIE_OFFLINE } from "@/lib/constantes";
-import { semAcesso } from "@/lib/acessoRota";
 import { montarWorkbook } from "@/lib/excel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Baixa um .xlsx com os dados atuais — do arquivo local ou da planilha do Google, conforme o modo. */
+/** Baixa uma cópia .xlsx dos dados atuais. */
 export async function GET() {
-  const negado = await semAcesso();
-  if (negado) return negado;
-  const offline = (await cookies()).get(COOKIE_OFFLINE)?.value === "1";
   try {
-    const estado = await lerEstado(offline);
+    const estado = await lerEstado();
     const wb = await montarWorkbook(estado);
     const buffer = await wb.xlsx.writeBuffer();
     return new NextResponse(new Uint8Array(buffer), {
@@ -26,6 +20,6 @@ export async function GET() {
       },
     });
   } catch (e) {
-    return NextResponse.json({ erro: erroDeArmazenamento(e, offline) }, { status: 500 });
+    return NextResponse.json({ erro: erroDeArmazenamento(e) }, { status: 500 });
   }
 }

@@ -18,25 +18,13 @@ torneio"** e **"Etapa Duplas Fechadas"**. O segundo abre, dentro do mesmo
 torneio, uma **2ª etapa** no formato de duplas fechadas (veja
 [Etapa de Duplas Fechadas](#etapa-de-duplas-fechadas)).
 
-**O banco de dados é uma planilha — em dois modos possíveis:**
+**O banco de dados é uma planilha Excel local:** `dados/torneio.xlsx`. O
+sistema roda num PC só (localhost), não depende de internet, e o arquivo pode
+ser aberto e editado à mão entre uma operação e outra. O botão **"Atualizar"**,
+no canto superior direito, relê o arquivo depois de uma edição manual.
 
-- **Online (padrão):** lê e grava direto numa planilha do Google Sheets, via
-  API. Vários PCs rodando o sistema ao mesmo tempo enxergam os mesmos dados —
-  é o jeito de usar em mais de um computador. Exige configurar uma vez (veja
-  [Modo online](#modo-online--usar-em-vários-pcs) abaixo).
-- **Offline:** lê e grava `dados/torneio.xlsx`, um arquivo local que pode ser
-  aberto e editado à mão entre uma operação e outra. Não depende de internet,
-  mas só existe nessa máquina.
-
-O botão **"Utilizar offline"**, no canto superior direito, troca entre os
-dois. O botão **"Sincronizar"**, ao lado, busca de novo os dados mais
-recentes da fonte atual — útil para ver o que outro PC acabou de gravar.
-
-> No servidor online (Render), as gravações entram numa fila e são feitas uma
-> de cada vez — vários celulares/PCs lançando placar ao mesmo tempo não se
-> sobrescrevem. Já dois PCs locais (INICIAR.bat) gravando na mesma planilha do
-> Google praticamente no mesmo instante ainda podem se sobrescrever (a última
-> que chegar prevalece); numa operação normal isso raramente acontece.
+> As gravações entram numa fila e são feitas uma de cada vez — nada se perde
+> mesmo com cliques seguidos ou várias abas abertas.
 
 ## Rodar (localhost)
 
@@ -57,68 +45,10 @@ npm run lint
 O arquivo local é criado no primeiro acesso, já formatado. Para apontar para
 outro arquivo, defina `PLANILHA` com o caminho completo.
 
-> No modo offline, feche o arquivo no Excel antes de operar pelo sistema. Com
+> Feche o arquivo no Excel antes de operar pelo sistema. Com
 > o arquivo aberto o Windows bloqueia a gravação — nesse caso o sistema mostra
 > *"A planilha está aberta no Excel. Feche o arquivo e tente de novo."* e não
 > perde a operação.
-
-## Modo online — usar em vários PCs
-
-O modo online lê e grava direto numa planilha do Google Sheets, usando uma
-**conta de serviço** (não a sua conta pessoal do Google) — feito uma vez,
-funciona em quantos PCs você quiser, todos apontando para a mesma planilha.
-São uns 10-15 minutos, só no primeiro PC:
-
-1. **Criar a planilha.** No Google Sheets, crie uma planilha nova (pode ficar
-   em branco — o sistema cria as abas sozinho na primeira gravação). Copie o
-   ID dela pela URL: `https://docs.google.com/spreadsheets/d/`**`ESTE-TRECHO`**`/edit`.
-
-2. **Criar a conta de serviço**, no [Google Cloud Console](https://console.cloud.google.com/):
-   - Crie um projeto (ou use um existente).
-   - Em **"APIs e serviços" → "Biblioteca"**, ative a **Google Sheets API**.
-   - Em **"APIs e serviços" → "Credenciais" → "Criar credenciais" → "Conta de
-     serviço"**, dê um nome qualquer e conclua (não precisa conceder papéis).
-   - Abra a conta de serviço criada → aba **"Chaves"** → **"Adicionar chave"
-     → "Criar nova chave" → JSON**. Um arquivo `.json` é baixado — é a
-     credencial, guarde com cuidado (dá acesso de escrita à planilha).
-
-3. **Compartilhar a planilha com a conta de serviço.** Abra o arquivo `.json`
-   baixado, copie o valor de `"client_email"` (algo como
-   `nome@projeto.iam.gserviceaccount.com`) e compartilhe a planilha do passo 1
-   com esse e-mail, como **Editor** (botão "Compartilhar" no Google Sheets).
-
-4. **Cadastrar na tela de Configurações.** Abra o sistema → **Configurações**
-   → seção **"Planilha do Google"**. Cole o **ID** copiado no passo 1 e o
-   **conteúdo inteiro do arquivo `.json`** baixado no passo 2 (abra o arquivo
-   num bloco de notas, selecione tudo, copie e cole) → **"Salvar e testar
-   conexão"**. O sistema confirma na hora se conseguiu conectar.
-
-5. Repita o passo 4 em cada PC adicional, com o mesmo ID e o mesmo arquivo de
-   credencial — todos apontam para a mesma planilha.
-
-Nos PCs locais não precisa editar nenhum arquivo nem variável de ambiente —
-fica tudo gravado localmente em `dados/conexao-google.json` (nunca é enviado para a
-planilha do Google, só usado para autenticar). Com **"Utilizar offline"
-desligado** (padrão), o sistema já lê e grava na planilha do Google assim que
-a conexão for salva. Se faltar a credencial, o ID, ou a internet, o sistema
-mostra o erro explicando o que falta — sem perder o que já estava gravado
-localmente, se houver.
-
-## Servidor online (Render) — variáveis de ambiente
-
-No Render o disco é apagado a cada deploy, então a conexão com o Google e a
-senha ficam em **variáveis de ambiente** (Render → serviço → **Environment**):
-
-| Variável | O que é |
-| --- | --- |
-| `SENHA_ACESSO` | Senha única para entrar no sistema. Com ela definida, toda página e toda API exigem login (tela `/login`; sessão de 30 dias, botão **Sair** no topo). Sem ela, o acesso fica aberto — é o caso dos PCs locais. |
-| `GOOGLE_PLANILHA_ID` | ID da planilha do Google (passo 1 acima). |
-| `GOOGLE_CREDENCIAIS` | Conteúdo inteiro do `.json` da conta de serviço (passo 2), colado como texto — ou o mesmo conteúdo em base64. |
-
-Com `GOOGLE_PLANILHA_ID` e `GOOGLE_CREDENCIAIS` definidas, elas têm prioridade
-sobre `dados/conexao-google.json` e a tela de Configurações só mostra o aviso
-de que a conexão vem do servidor. Trocar a senha (`SENHA_ACESSO`) derruba as
-sessões abertas — todo mundo entra de novo com a senha nova.
 
 ## Telas
 
@@ -129,7 +59,7 @@ sessões abertas — todo mundo entra de novo com a senha nova.
 | `/financeiro` | Dashboard: faturamento por campeonato, entrada por mês e pendências |
 | `/financeiro/[id]` | Financeiro de um torneio: lançamento das 4 parcelas de cada inscrito |
 | `/atletas` | Base de atletas: nome, nascimento, sexo, lado (D/E/Ambos), telefone, uniforme |
-| `/config` | Organização, padrões de novos campeonatos, faixas de categoria e a conexão com a planilha do Google |
+| `/config` | Organização, padrões de novos campeonatos e faixas de categoria |
 
 Dentro de `/campeonatos/[id]`, cada etapa tem o seu painel:
 
@@ -279,20 +209,16 @@ torneio principal; grupos, jogos, duplas e mata-mata dela usam o ID dessa linha.
 lib/
   tipos.ts             modelo de dados
   excel.ts             esquema das abas + leitura/escrita do arquivo local (.xlsx)
-  googleSheets.ts       cliente baixo nível da API do Google Sheets (autenticação, batchGet/Update)
-  configOnline.ts       ID da planilha + credencial, cadastrados pela tela de Configurações
-  armazenamentoGoogle.ts leitura/escrita do Estado inteiro na planilha do Google
-  armazenamento.ts      escolhe a fonte (Google ou arquivo local) por um booleano "offline"
+  armazenamento.ts     ponto único de leitura/gravação do estado
+  fila.ts              fila de gravação (uma ação de cada vez)
   regras.ts            idade, categoria, sorteios, jogos, classificação, chave, etapas
   financeiro.ts        consolidação do dinheiro (previsto, recebido, pendências, meses)
   pdf.ts               súmulas da fase de grupos, do 2º sorteio e classificação em PDF
-  cliente.tsx          estado no navegador, chamadas à API e a preferência online/offline
-  constantes.ts        nome do cookie da preferência online/offline (compartilhado client/server)
+  cliente.tsx          estado no navegador e chamadas à API
 components/
   etapas/      um painel por etapa do campeonato
 app/
-  api/estado    GET  — lê o estado (Google ou local, conforme o cookie)
+  api/estado    GET  — lê o estado do arquivo local
   api/acao      POST — todas as operações, cada uma regravando o estado inteiro
   api/planilha  GET  — gera e baixa um .xlsx com os dados atuais
-  api/config-online GET/POST — status e cadastro do ID + credencial da planilha do Google
 ```

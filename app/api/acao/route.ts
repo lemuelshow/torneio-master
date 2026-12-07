@@ -1,8 +1,6 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { erroDeArmazenamento, gravarEstado, lerEstado } from "@/lib/armazenamento";
-import { COOKIE_OFFLINE } from "@/lib/constantes";
-import { naFila, semAcesso } from "@/lib/acessoRota";
+import { naFila } from "@/lib/fila";
 import {
   ORDEM_ETAPAS, SUFIXO_ETAPA_DUPLAS, categoriaDaDupla, categoriasAtivas,
   categoriasDoCampeonato, chaveDoIntegrante, ehDuplasFechadas, etapaDuplasDe,
@@ -144,8 +142,6 @@ function inscreverAtletasDaDupla(estado: Estado, campeonato: Campeonato, dupla: 
 }
 
 export async function POST(request: Request) {
-  const negado = await semAcesso();
-  if (negado) return negado;
   return naFila(() => processar(request));
 }
 
@@ -157,13 +153,12 @@ async function processar(request: Request) {
     return NextResponse.json({ erro: "Corpo inválido." }, { status: 400 });
   }
 
-  const offline = (await cookies()).get(COOKIE_OFFLINE)?.value === "1";
   const acao = texto(corpo.acao);
   let estado: Estado;
   try {
-    estado = await lerEstado(offline);
+    estado = await lerEstado();
   } catch (e) {
-    return NextResponse.json({ erro: erroDeArmazenamento(e, offline) }, { status: 500 });
+    return NextResponse.json({ erro: erroDeArmazenamento(e) }, { status: 500 });
   }
 
   const avisos: string[] = [];
@@ -1275,9 +1270,9 @@ async function processar(request: Request) {
   }
 
   try {
-    await gravarEstado(estado, offline);
+    await gravarEstado(estado);
   } catch (e) {
-    return NextResponse.json({ erro: erroDeArmazenamento(e, offline) }, { status: 409 });
+    return NextResponse.json({ erro: erroDeArmazenamento(e) }, { status: 409 });
   }
 
   return NextResponse.json({ ok: true, avisos, estado });

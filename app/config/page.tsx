@@ -1,146 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CaseUpper, CheckCircle2, Download, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { CaseUpper, Download, Plus, Save, Trash2 } from "lucide-react";
 import { useDados } from "@/lib/cliente";
 import type { FaixaCategoria, Sexo } from "@/lib/tipos";
 import {
-  Alerta, Area, Botao, Cabecalho, Campo, Card, Entrada, Selecao, Selo, Tabela, Titulo,
+  Alerta, Botao, Cabecalho, Campo, Card, Entrada, Selecao, Tabela, Titulo,
 } from "@/components/ui";
-
-interface StatusOnline {
-  planilhaId: string;
-  clientEmail: string;
-  configurado: boolean;
-  viaAmbiente?: boolean;
-}
-
-function SecaoPlanilhaGoogle() {
-  const [status, setStatus] = useState<StatusOnline | null>(null);
-  const [planilhaId, setPlanilhaId] = useState("");
-  const [credenciaisJson, setCredenciaisJson] = useState("");
-  const [testando, setTestando] = useState(false);
-  const [mensagem, setMensagem] = useState<{ ok: boolean; texto: string } | null>(null);
-
-  const carregarStatus = async () => {
-    const r = await fetch("/api/config-online");
-    const json = (await r.json()) as StatusOnline;
-    setStatus(json);
-    setPlanilhaId(json.planilhaId ?? "");
-  };
-
-  useEffect(() => {
-    let cancelado = false;
-    fetch("/api/config-online")
-      .then((r) => r.json())
-      .then((json: StatusOnline) => {
-        if (cancelado) return;
-        setStatus(json);
-        setPlanilhaId(json.planilhaId ?? "");
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, []);
-
-  const salvar = async () => {
-    setTestando(true);
-    setMensagem(null);
-    try {
-      const r = await fetch("/api/config-online", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planilhaId, credenciaisJson }),
-      });
-      const json = (await r.json()) as { ok?: boolean; erro?: string; mensagem?: string };
-      if (!r.ok || json.erro) {
-        setMensagem({ ok: false, texto: json.erro ?? "Não foi possível salvar." });
-      } else {
-        setMensagem({ ok: Boolean(json.ok), texto: json.mensagem ?? "Salvo." });
-        setCredenciaisJson("");
-        await carregarStatus();
-      }
-    } catch {
-      setMensagem({ ok: false, texto: "Não foi possível falar com o servidor." });
-    } finally {
-      setTestando(false);
-    }
-  };
-
-  return (
-    <Card>
-      <Titulo
-        dica='Usado no modo online (quando "Utilizar offline" está desligado, no topo da tela) — o sistema lê e grava direto nessa planilha, de qualquer PC.'
-        acao={
-          status?.configurado ? (
-            <Selo tom="ok">
-              <CheckCircle2 className="size-3.5" />
-              Configurado
-            </Selo>
-          ) : (
-            <Selo tom="alerta">Não configurado</Selo>
-          )
-        }
-      >
-        Planilha do Google
-      </Titulo>
-
-      {status?.configurado && (
-        <p className="mb-3 text-[12px] text-ink-2">
-          Conta de serviço em uso:{" "}
-          <span className="font-mono text-[11px]">{status.clientEmail}</span> — compartilhada
-          como Editor na planilha.
-        </p>
-      )}
-
-      {status?.viaAmbiente ? (
-        <Alerta tom="info">
-          A conexão deste servidor vem das variáveis de ambiente{" "}
-          <span className="font-mono text-[11px]">GOOGLE_PLANILHA_ID</span> e{" "}
-          <span className="font-mono text-[11px]">GOOGLE_CREDENCIAIS</span>, no painel da
-          hospedagem. Para trocar a planilha ou a credencial, altere por lá.
-        </Alerta>
-      ) : (
-      <>
-      <div className="grid gap-3">
-        <Campo rotulo="ID da planilha" dica="O trecho entre /d/ e /edit na URL da planilha do Google">
-          <Entrada
-            value={planilhaId}
-            onChange={(e) => setPlanilhaId(e.target.value)}
-            placeholder="1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890"
-            className="font-mono text-[13px]"
-          />
-        </Campo>
-        <Campo
-          rotulo={status?.configurado ? "Trocar credencial (opcional)" : "Credencial da conta de serviço (.json)"}
-          dica="Abra o arquivo .json baixado no Google Cloud e cole o conteúdo inteiro aqui"
-        >
-          <Area
-            value={credenciaisJson}
-            onChange={(e) => setCredenciaisJson(e.target.value)}
-            placeholder='{"type": "service_account", "client_email": "...", "private_key": "...", ...}'
-            className="min-h-24 font-mono text-[11px]"
-          />
-        </Campo>
-      </div>
-
-      {mensagem && (
-        <div className="mt-3">
-          <Alerta tom={mensagem.ok ? "info" : "erro"}>{mensagem.texto}</Alerta>
-        </div>
-      )}
-
-      <div className="mt-3">
-        <Botao onClick={salvar} disabled={testando || !planilhaId.trim()}>
-          <RefreshCw className={testando ? "size-4 animate-spin" : "size-4"} />
-          {testando ? "Testando…" : "Salvar e testar conexão"}
-        </Botao>
-      </div>
-      </>
-      )}
-    </Card>
-  );
-}
 
 export default function ConfigPage() {
   const { estado, executar, salvando, planilha } = useDados();
@@ -189,8 +55,6 @@ export default function ConfigPage() {
           </a>
         }
       />
-
-      <SecaoPlanilhaGoogle />
 
       <Card>
         <Titulo dica="O valor e o tamanho de grupo aqui são apenas os padrões sugeridos ao criar um torneio novo — cada torneio guarda os seus.">
