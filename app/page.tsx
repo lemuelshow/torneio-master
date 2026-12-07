@@ -8,7 +8,7 @@ import {
 import { useDados, dataBr, dinheiro } from "@/lib/cliente";
 import { etapasDoFormato, type Etapa, type Formato } from "@/lib/tipos";
 import { etapaDuplasDe, formatoDo } from "@/lib/regras";
-import { Escudo, FaixaBandeira } from "@/components/Marca";
+import { FaixaBandeira } from "@/components/Marca";
 import {
   Alerta, Botao, Campo, Card, Entrada, Paginacao, Selo, Titulo, usePaginacao, Vazio,
 } from "@/components/ui";
@@ -96,10 +96,9 @@ export default function Campeonatos() {
     <div className="space-y-5">
       <section className="painel-marinho overflow-hidden rounded-2xl text-white shadow-lg">
         <div className="flex flex-wrap items-center gap-5 px-5 py-5 sm:px-7">
-          <Escudo tamanho={84} prioridade className="drop-shadow-lg" />
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ouro-500">
-              {estado.config.organizacao}
+              Competições
             </p>
             <h1 className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">
               Torneios
@@ -340,6 +339,8 @@ export default function Campeonatos() {
       )}
 
       {excluindo && (
+        // o cartão aparece no fim da página: rola até ele (no celular ficava fora da tela)
+        <div ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}>
         <Card className="surge border-[color-mix(in_oklab,var(--color-erro)_30%,white)]">
           <Alerta tom="erro">
             Excluir{" "}
@@ -363,6 +364,7 @@ export default function Campeonatos() {
             </Botao>
           </div>
         </Card>
+        </div>
       )}
     </div>
   );

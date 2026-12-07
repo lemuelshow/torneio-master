@@ -52,6 +52,26 @@ html, body {
     linear-gradient(180deg, #0b2350 0%, #071a3d 100%);
 }
 
+/* testeira: marinho do sistema com um brilho azul-royal (o da arte do escudo)
+   atrás da logo, e um leve dourado no canto oposto */
+.painel-testeira {
+  background:
+    radial-gradient(60% 140% at 6% 50%, rgba(40, 52, 214, 0.55) 0%, transparent 62%),
+    radial-gradient(40% 120% at 100% 0%, rgba(242, 194, 24, 0.10) 0%, transparent 60%),
+    linear-gradient(90deg, #0b2350 0%, #0a1f49 55%, #071a3d 100%);
+}
+.painel-testeira::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.025) 0 2px,
+    transparent 2px 14px
+  );
+}
+
 .faixa-bandeira {
   background: linear-gradient(
     90deg,
