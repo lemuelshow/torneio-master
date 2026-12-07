@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type CellHook, type Styles } from "jspdf-autotable";
-import { classificar, nomeDaFase } from "./regras";
+import { classificar, ehBye, ehDuplasFechadas, nomeDaFase } from "./regras";
 import { maiusculo } from "./texto";
 import type { Campeonato, Divisao, Estado, LinhaClassificacao } from "./tipos";
 
@@ -859,6 +859,9 @@ export async function gerarPdfSumulasDuplas({
       // nas duplas fechadas a vaga do grupo é da dupla (atletaId vem vazio)
       .map((g) => [g.duplaId || g.atletaId, g.grupo])
   );
+  // a chave do torneio de sorteio tem Ouro e Prata e duplas de lados D/E;
+  // a das duplas fechadas é uma só por categoria, com o grupo da própria dupla
+  const fechadas = ehDuplasFechadas(campeonato);
   const nomeDupla = (id: string | null) => {
     const d = id ? estado.duplas.find((x) => x.id === id) : undefined;
     return d ? `${nome.get(d.atletaD) ?? ""} + ${nome.get(d.atletaE) ?? ""}` : "";
@@ -897,22 +900,24 @@ export async function gerarPdfSumulasDuplas({
         estado,
         campeonato,
         chaveUnica
-          ? "Súmula da chave final — duplas fechadas"
+          ? fechadas
+            ? "Súmula da chave final — duplas fechadas"
+            : "Súmula da chave final"
           : "Súmula do 2º sorteio — duplas fixas",
-        chaveUnica ? cat : `${cat} · Divisão ${div}`
+        fechadas ? cat : `${cat} · Divisão ${div}`
       );
 
       autoTable(folha, {
         startY: inicio,
         margin: margemTabela(slot),
-        head: chaveUnica
+        head: fechadas
           ? [["Dupla", "Atleta 1", "Atleta 2", "Grupo", "Colocação"]]
           : [["Dupla", "Atleta lado D", "Atleta lado E", "Grupos", "Colocação"]],
         body: daDivisao.map((d) => [
           String(d.numero),
           nome.get(d.atletaD) ?? d.atletaD,
           nome.get(d.atletaE) ?? d.atletaE,
-          (chaveUnica ? [grupoDe.get(d.id)] : [grupoDe.get(d.atletaD), grupoDe.get(d.atletaE)])
+          (fechadas ? [grupoDe.get(d.id)] : [grupoDe.get(d.atletaD), grupoDe.get(d.atletaE)])
             .filter((g): g is number => g !== undefined)
             .map((g) => `G${g}`)
             .join(" · "),
@@ -941,10 +946,11 @@ export async function gerarPdfSumulasDuplas({
           ? daChave.map((m) => [
               m.fase,
               String(m.jogo),
-              nomeDupla(m.duplaA),
+              ehBye(m) && !m.duplaA ? "(avança direto)" : nomeDupla(m.duplaA),
               m.pontosA === null ? "" : String(m.pontosA),
               m.pontosB === null ? "" : String(m.pontosB),
-              nomeDupla(m.duplaB),
+              // bye: quem está sozinho na 1ª fase passa direto
+              ehBye(m) && !m.duplaB ? "(avança direto)" : nomeDupla(m.duplaB),
             ])
           : chaveEmBranco(daDivisao.length),
         theme: "grid",
