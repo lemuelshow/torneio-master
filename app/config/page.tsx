@@ -12,6 +12,7 @@ interface StatusOnline {
   planilhaId: string;
   clientEmail: string;
   configurado: boolean;
+  viaAmbiente?: boolean;
 }
 
 function SecaoPlanilhaGoogle() {
@@ -92,6 +93,15 @@ function SecaoPlanilhaGoogle() {
         </p>
       )}
 
+      {status?.viaAmbiente ? (
+        <Alerta tom="info">
+          A conexão deste servidor vem das variáveis de ambiente{" "}
+          <span className="font-mono text-[11px]">GOOGLE_PLANILHA_ID</span> e{" "}
+          <span className="font-mono text-[11px]">GOOGLE_CREDENCIAIS</span>, no painel da
+          hospedagem. Para trocar a planilha ou a credencial, altere por lá.
+        </Alerta>
+      ) : (
+      <>
       <div className="grid gap-3">
         <Campo rotulo="ID da planilha" dica="O trecho entre /d/ e /edit na URL da planilha do Google">
           <Entrada
@@ -126,6 +136,8 @@ function SecaoPlanilhaGoogle() {
           {testando ? "Testando…" : "Salvar e testar conexão"}
         </Botao>
       </div>
+      </>
+      )}
     </Card>
   );
 }

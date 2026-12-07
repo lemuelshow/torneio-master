@@ -222,20 +222,38 @@ const txt = (v: unknown): string => {
   return String(v).trim();
 };
 
+/**
+ * Número vindo da planilha. Com vírgula é formato brasileiro ("1.234,56");
+ * sem vírgula, o ponto é decimal ("199.99", que é como o Excel entrega um
+ * número de verdade). Antes o ponto era sempre apagado: 199,99 virava 19999.
+ */
 export const num = (v: unknown): number => {
-  const n = Number(String(txt(v)).replace(/\./g, "").replace(",", "."));
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  const s = String(txt(v)).replace(/^R\$\s*/i, "").replace(/\s/g, "");
+  const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
   return Number.isFinite(n) ? n : 0;
 };
 
+/** Número com padrão só quando a célula está vazia — 0 é um valor legítimo. */
+export const numOu = (v: string | undefined, padrao: number): number =>
+  (v ?? "").trim() === "" ? padrao : num(v);
+
+const p2 = (n: number) => String(n).padStart(2, "0");
+
 export function dataIso(v: unknown): string {
   if (!v) return "";
-  if (v instanceof Date) {
-    const p = (n: number) => String(n).padStart(2, "0");
-    return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+  // datas são guardadas como meia-noite UTC: lidas em UTC, não mudam de dia
+  // no fuso do Brasil (uma data digitada no Excel voltava um dia antes)
+  if (v instanceof Date)
+    return `${v.getUTCFullYear()}-${p2(v.getUTCMonth() + 1)}-${p2(v.getUTCDate())}`;
+  const s = (typeof v === "string" ? v : txt(v)).trim();
+  // número de série de data (o Google devolve assim uma data digitada na planilha)
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86_400_000);
+    return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
   }
-  const s = typeof v === "string" ? v : txt(v);
-  const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  const br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (br) return `${br[3]}-${p2(Number(br[2]))}-${p2(Number(br[1]))}`;
   const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return iso ? iso[0] : "";
 }
@@ -243,7 +261,7 @@ export function dataIso(v: unknown): string {
 const paraData = (iso: string): Date | null => {
   if (!iso) return null;
   const [a, m, d] = iso.split("-").map(Number);
-  return a && m && d ? new Date(a, m - 1, d) : null;
+  return a && m && d ? new Date(Date.UTC(a, m - 1, d)) : null;
 };
 
 function lerAba(
@@ -251,13 +269,22 @@ function lerAba(
   colunas: readonly Coluna[]
 ): Record<string, string>[] {
   if (!ws) return [];
+  // cada campo é achado pelo título da coluna; só sem título conhecido cai na
+  // posição. Assim apagar ou reordenar uma coluna à mão não desloca os dados.
+  const normal = (t: string) => t.trim().toLowerCase();
+  const titulos = new Map<string, number>();
+  ws.getRow(1).eachCell((cel, n) => {
+    const t = normal(txt(cel.value));
+    if (t && !titulos.has(t)) titulos.set(t, n);
+  });
+  const colunaDe = colunas.map((col, idx) => titulos.get(normal(col.titulo)) ?? idx + 1);
   const linhas: Record<string, string>[] = [];
   ws.eachRow((row, i) => {
     if (i === 1) return;
     const registro: Record<string, string> = {};
     let vazia = true;
     colunas.forEach((col, idx) => {
-      const valor = row.getCell(idx + 1).value;
+      const valor = row.getCell(colunaDe[idx]).value;
       const bruto = col.tipo === "data" ? dataIso(valor) : txt(valor);
       registro[col.campo] = bruto;
       if (bruto) vazia = false;
@@ -322,7 +349,7 @@ export async function lerEstado(): Promise<Estado> {
 
   const config: Config = {
     organizacao: valorConfig("Organização") || padrao.organizacao,
-    valorInscricao: num(valorConfig("Valor padrão da inscrição")) || padrao.valorInscricao,
+    valorInscricao: numOu(valorConfig("Valor padrão da inscrição"), padrao.valorInscricao),
     atletasPorGrupo: num(valorConfig("Atletas por grupo")) || padrao.atletasPorGrupo,
     faixas: faixasLidas.length ? faixasLidas : padrao.faixas,
   };
@@ -351,7 +378,7 @@ export async function lerEstado(): Promise<Estado> {
       data: x.data,
       local: x.local,
       etapa: paraEtapa(x.etapa),
-      valorInscricao: num(x.valorInscricao) || config.valorInscricao,
+      valorInscricao: numOu(x.valorInscricao, config.valorInscricao),
       atletasPorGrupo: num(x.atletasPorGrupo) || config.atletasPorGrupo,
       duplasPorGrupo: num(x.duplasPorGrupo) || 3,
       formato: paraFormato(x.formato),
@@ -770,7 +797,16 @@ export async function montarWorkbook(estado: Estado): Promise<ExcelJS.Workbook> 
 export async function gravarEstado(estado: Estado): Promise<void> {
   const wb = await montarWorkbook(estado);
   await fs.mkdir(path.dirname(CAMINHO_PLANILHA), { recursive: true });
-  await wb.xlsx.writeFile(CAMINHO_PLANILHA);
+  // grava num arquivo temporário e só então troca: uma queda no meio da
+  // gravação não deixa a planilha pela metade (e ilegível)
+  const temporario = `${CAMINHO_PLANILHA}.gravando`;
+  try {
+    await wb.xlsx.writeFile(temporario);
+    await fs.rename(temporario, CAMINHO_PLANILHA);
+  } catch (e) {
+    await fs.rm(temporario, { force: true }).catch(() => {});
+    throw e;
+  }
 }
 
 /** Mensagem clara quando o Excel está com o arquivo aberto. */

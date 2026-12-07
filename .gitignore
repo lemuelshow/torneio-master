@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# arquivo temporário da gravação atômica da planilha local
+/dados/*.gravando

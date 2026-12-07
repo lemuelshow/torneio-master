@@ -1,10 +1,10 @@
 import {
-  ABAS, configPadrao, dataIso, num, paraCorte, paraFormato, paraLado,
+  ABAS, configPadrao, dataIso, num, numOu, paraCorte, paraFormato, paraLado,
   paraOrigemDupla, sim, type Coluna,
 } from "./excel";
 import { ORDEM_ETAPAS, classificar, participantesDo } from "./regras";
 import {
-  criarAbas, escreverVariasAbas, lerVariasAbas, limparVariasAbas, listarAbasExistentes,
+  criarAbas, escreverVariasAbas, lerVariasAbas, listarAbasExistentes,
 } from "./googleSheets";
 import { normalizarNome } from "./texto";
 import type {
@@ -243,9 +243,23 @@ export async function gravarEstadoGoogle(estado: Estado): Promise<void> {
     mataMata: matrizMataMata,
   };
 
-  await limparVariasAbas(ABAS_ORDEM.map(intervaloDaAba));
+  // Sobrescreve no lugar, numa chamada só. Antes era "apagar tudo, depois
+  // gravar": se a segunda chamada falhasse (internet, limite do Google), a
+  // planilha ficava vazia — e a ação seguinte gravava o vazio por cima. As
+  // linhas que sobram da gravação anterior viram vazio nessa mesma chamada.
+  const atuais = await lerVariasAbas(ABAS_ORDEM.map(intervaloDaAba));
   await escreverVariasAbas(
-    ABAS_ORDEM.map((k) => ({ intervalo: `${intervaloDaAba(k)}!A1`, valores: porChave[k] }))
+    ABAS_ORDEM.map((k, i) => {
+      const valores = porChave[k];
+      const largura = Math.max(1, ...valores.map((l) => l.length), ...atuais[i].map((l) => l.length));
+      const linhas = Math.max(valores.length, atuais[i].length);
+      return {
+        intervalo: `${intervaloDaAba(k)}!A1`,
+        valores: Array.from({ length: linhas }, (_, r) =>
+          Array.from({ length: largura }, (_, c) => valores[r]?.[c] ?? "")
+        ),
+      };
+    })
   );
 }
 
@@ -265,8 +279,11 @@ function registrosDaMatriz(
   colunas: readonly Coluna[]
 ): Record<string, string>[] {
   if (matriz.length < 2) return [];
-  const cabecalho = matriz[0].map((c) => String(c ?? ""));
-  const indices = colunas.map((col) => cabecalho.indexOf(col.titulo));
+  // cabeçalho comparado sem espaços nas pontas nem diferença de maiúsculas:
+  // um espaço digitado sem querer não pode esvaziar a coluna inteira
+  const normal = (t: string) => t.trim().toLowerCase();
+  const cabecalho = matriz[0].map((c) => normal(String(c ?? "")));
+  const indices = colunas.map((col) => cabecalho.indexOf(normal(col.titulo)));
   return matriz
     .slice(1)
     .map((linha) => {
@@ -284,7 +301,16 @@ function registrosDaMatriz(
 }
 
 export async function lerEstadoGoogle(): Promise<Estado> {
-  const matrizes = await lerVariasAbas(ABAS_ORDEM.map(intervaloDaAba));
+  let matrizes: unknown[][][];
+  try {
+    matrizes = await lerVariasAbas(ABAS_ORDEM.map(intervaloDaAba));
+  } catch (e) {
+    // planilha nova (ou com aba faltando): o Google recusa ler aba inexistente.
+    // Cria as abas que faltam e tenta de novo — antes isso travava para sempre.
+    if (!(e instanceof Error) || !/Unable to parse range/i.test(e.message)) throw e;
+    await garantirAbas();
+    matrizes = await lerVariasAbas(ABAS_ORDEM.map(intervaloDaAba));
+  }
   const porChave = Object.fromEntries(ABAS_ORDEM.map((k, i) => [k, matrizes[i]])) as Record<
     ChaveAba,
     unknown[][]
@@ -310,7 +336,7 @@ export async function lerEstadoGoogle(): Promise<Estado> {
 
   const config: Config = {
     organizacao: valorConfig("Organização") || padrao.organizacao,
-    valorInscricao: num(valorConfig("Valor padrão da inscrição")) || padrao.valorInscricao,
+    valorInscricao: numOu(valorConfig("Valor padrão da inscrição"), padrao.valorInscricao),
     atletasPorGrupo: num(valorConfig("Atletas por grupo")) || padrao.atletasPorGrupo,
     faixas: faixasLidas.length ? faixasLidas : padrao.faixas,
   };
@@ -339,7 +365,7 @@ export async function lerEstadoGoogle(): Promise<Estado> {
       data: dataIso(x.data),
       local: x.local,
       etapa: (ORDEM_ETAPAS as readonly string[]).includes(x.etapa) ? (x.etapa as Etapa) : "participantes",
-      valorInscricao: num(x.valorInscricao) || config.valorInscricao,
+      valorInscricao: numOu(x.valorInscricao, config.valorInscricao),
       atletasPorGrupo: num(x.atletasPorGrupo) || config.atletasPorGrupo,
       duplasPorGrupo: num(x.duplasPorGrupo) || 3,
       formato: paraFormato(x.formato),
