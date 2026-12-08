@@ -33,8 +33,10 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-plane">
       {/* ------------------------------------------------------- testeira */}
       <header className="painel-testeira nao-imprime relative overflow-hidden text-white">
-        <div className="relative z-10 flex items-center gap-4 px-4 py-3 sm:gap-6 sm:px-6 lg:py-4">
-          <Link href="/" className="flex min-w-0 items-center gap-4 sm:gap-5" title="Início">
+        <div className="relative z-10 grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-3 sm:gap-6 sm:px-6 lg:py-4">
+          {/* coluna vazia à esquerda: equilibra a da direita e deixa a logo no centro */}
+          <div aria-hidden />
+          <Link href="/" className="flex min-w-0 items-center gap-4 justify-self-center sm:gap-5" title="Início">
             <Escudo tamanho={64} prioridade className="sm:hidden" />
             <Escudo tamanho={104} prioridade className="hidden sm:block" />
             <span className="min-w-0">
@@ -49,7 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
-          <div className="ml-auto flex shrink-0 flex-col items-end gap-2">
+          <div className="flex shrink-0 flex-col items-end gap-2 justify-self-end">
             <div className="flex items-center gap-2">
               <button
                 type="button"
