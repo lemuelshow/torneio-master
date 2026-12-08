@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Search, Trash2, UserPlus, Users, Wallet } from "lucide-react";
 import { ROTULO_LADO, useDados } from "@/lib/cliente";
-import { idadeNaData } from "@/lib/regras";
+import { atletaCabeNaCategoria, idadeNaData } from "@/lib/regras";
 import { maiusculo } from "@/lib/texto";
 import type { Campeonato } from "@/lib/tipos";
 import {
@@ -44,15 +44,31 @@ export function EtapaParticipantes({
     [participantes]
   );
 
+  // escolhida a categoria, a lista mostra só quem cabe nela na data do torneio
   const disponiveis = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return estado.atletas
       .filter((a) => !inscritos.has(a.id))
       .filter((a) => !termo || a.nome.toLowerCase().includes(termo))
+      .filter(
+        (a) =>
+          !categoriaLote ||
+          atletaCabeNaCategoria(a, categoriaLote, estado.config, campeonato.data)
+      )
       .sort((a, b) => a.nome.localeCompare(b.nome));
-  }, [estado.atletas, inscritos, busca]);
+  }, [estado.atletas, estado.config, inscritos, busca, categoriaLote, campeonato.data]);
 
-  const paginacaoDisponiveis = usePaginacao(disponiveis, 20, busca);
+  // quem ficou de fora do filtro só por não ter data de nascimento
+  const semNascimentoNaCategoria = categoriaLote
+    ? estado.atletas.filter(
+        (a) =>
+          !inscritos.has(a.id) &&
+          !a.nascimento &&
+          (!busca.trim() || a.nome.toLowerCase().includes(busca.trim().toLowerCase()))
+      ).length
+    : 0;
+
+  const paginacaoDisponiveis = usePaginacao(disponiveis, 20, `${busca}|${categoriaLote}`);
 
   const categoriasInscritos = [
     ...new Set(
@@ -231,11 +247,14 @@ export function EtapaParticipantes({
             </Campo>
             <Campo
               rotulo="Categoria"
-              dica={marcados.length ? `Aplica aos ${marcados.length} marcado(s)` : "Deixe em Automática pra calcular por sexo/idade"}
+              dica={marcados.length ? `Aplica aos ${marcados.length} marcado(s)` : "Escolha para listar só quem cabe na categoria"}
             >
               <Selecao
                 value={categoriaLote}
-                onChange={(e) => setCategoriaLote(e.target.value)}
+                onChange={(e) => {
+                  setCategoriaLote(e.target.value);
+                  setMarcados([]);
+                }}
                 className="w-44"
               >
                 <option value="">Automática</option>
@@ -252,12 +271,21 @@ export function EtapaParticipantes({
             </Botao>
           </div>
 
+          {semNascimentoNaCategoria > 0 && (
+            <p className="mt-2 text-[12px] text-[var(--color-alerta)]">
+              {semNascimentoNaCategoria} atleta(s) sem data de nascimento não aparecem no
+              filtro — complete o cadastro na Base de atletas.
+            </p>
+          )}
+
           <div className="mt-3 rounded-lg border border-line">
             {disponiveis.length === 0 ? (
               <p className="px-3 py-4 text-[13px] text-ink-3">
                 {estado.atletas.length === 0
                   ? "A base de atletas está vazia — cadastre o primeiro acima."
-                  : "Todos os atletas encontrados já estão inscritos."}
+                  : categoriaLote
+                    ? `Nenhum atleta disponível na categoria ${categoriaLote} para a data do torneio.`
+                    : "Todos os atletas encontrados já estão inscritos."}
               </p>
             ) : (
               <>
@@ -283,7 +311,8 @@ export function EtapaParticipantes({
                             {a.nome}
                           </span>
                           <span className="text-[12px] text-ink-3">
-                            {idade} anos · {a.sexo === "F" ? "Fem" : "Masc"} ·{" "}
+                            {a.nascimento ? `${idade} anos` : "sem data de nascimento"} ·{" "}
+                            {a.sexo === "F" ? "Fem" : "Masc"} ·{" "}
                             {ROTULO_LADO[a.lado]}
                           </span>
                         </label>

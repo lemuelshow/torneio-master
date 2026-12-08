@@ -6,7 +6,7 @@ import {
   Crown, Pencil, Search, Trash2, UserPlus, Users2, Wallet, X,
 } from "lucide-react";
 import { ROTULO_LADO, useDados } from "@/lib/cliente";
-import { categoriaDaDupla, idadeNaData } from "@/lib/regras";
+import { atletaCabeNaCategoria, categoriaDaDupla, idadeNaData } from "@/lib/regras";
 import { maiusculo } from "@/lib/texto";
 import type { Campeonato, Dupla } from "@/lib/tipos";
 import {
@@ -72,8 +72,16 @@ export function EtapaInscricaoDuplas({
     return estado.atletas
       .filter((a) => a.ativo && !comprometidos.has(a.id))
       .filter((a) => !termo || a.nome.toLowerCase().includes(termo))
+      // escolhida a categoria, só aparece quem cabe nela na data do torneio
+      .filter(
+        (a) =>
+          !form.categoria ||
+          a.id === form.atleta1 ||
+          a.id === form.atleta2 ||
+          atletaCabeNaCategoria(a, form.categoria, estado.config, campeonato.data)
+      )
       .sort((a, b) => a.nome.localeCompare(b.nome));
-  }, [estado.atletas, comprometidos, busca]);
+  }, [estado.atletas, estado.config, comprometidos, busca, form.categoria, form.atleta1, form.atleta2, campeonato.data]);
 
   const atleta1 = estado.atletas.find((a) => a.id === form.atleta1);
   const atleta2 = estado.atletas.find((a) => a.id === form.atleta2);
@@ -131,7 +139,8 @@ export function EtapaInscricaoDuplas({
       .filter((a) => a.id !== excluir)
       .map((a) => (
         <option key={a.id} value={a.id}>
-          {a.nome} · {idadeNaData(a.nascimento, campeonato.data)} anos ·{" "}
+          {a.nome} ·{" "}
+          {a.nascimento ? `${idadeNaData(a.nascimento, campeonato.data)} anos` : "sem data de nascimento"} ·{" "}
           {ROTULO_LADO[a.lado]}
         </option>
       ));
@@ -251,30 +260,12 @@ export function EtapaInscricaoDuplas({
           </Campo>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Campo rotulo="Atleta 1">
-              <Selecao
-                value={form.atleta1}
-                onChange={(e) => setForm({ ...form, atleta1: e.target.value })}
-              >
-                <option value="">Selecione…</option>
-                {opcoes(form.atleta2)}
-              </Selecao>
-            </Campo>
-            <Campo rotulo="Atleta 2">
-              <Selecao
-                value={form.atleta2}
-                onChange={(e) => setForm({ ...form, atleta2: e.target.value })}
-              >
-                <option value="">Selecione…</option>
-                {opcoes(form.atleta1)}
-              </Selecao>
-            </Campo>
             <Campo
               rotulo="Categoria"
               dica={
                 categoriaAutomatica
                   ? `Automática: ${categoriaAutomatica}`
-                  : "Escolha os dois atletas para calcular"
+                  : "Escolha para listar só quem cabe nela"
               }
             >
               <Selecao
@@ -291,6 +282,24 @@ export function EtapaInscricaoDuplas({
                     {c}
                   </option>
                 ))}
+              </Selecao>
+            </Campo>
+            <Campo rotulo="Atleta 1">
+              <Selecao
+                value={form.atleta1}
+                onChange={(e) => setForm({ ...form, atleta1: e.target.value })}
+              >
+                <option value="">Selecione…</option>
+                {opcoes(form.atleta2)}
+              </Selecao>
+            </Campo>
+            <Campo rotulo="Atleta 2">
+              <Selecao
+                value={form.atleta2}
+                onChange={(e) => setForm({ ...form, atleta2: e.target.value })}
+              >
+                <option value="">Selecione…</option>
+                {opcoes(form.atleta1)}
               </Selecao>
             </Campo>
             <Campo rotulo="Cabeça de chave" dica="Espalha as marcadas, uma por grupo">

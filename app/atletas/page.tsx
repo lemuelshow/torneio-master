@@ -31,6 +31,7 @@ export default function AtletasPage() {
   const [busca, setBusca] = useState("");
   const [filtroSexo, setFiltroSexo] = useState("");
   const [filtroLado, setFiltroLado] = useState("");
+  const [soSemNascimento, setSoSemNascimento] = useState(false);
   const [excluindo, setExcluindo] = useState<string | null>(null);
 
   const set = <K extends keyof typeof VAZIO>(k: K, v: (typeof VAZIO)[K]) =>
@@ -49,6 +50,7 @@ export default function AtletasPage() {
       .filter((a) => {
         if (filtroSexo && a.sexo !== filtroSexo) return false;
         if (filtroLado && a.lado !== filtroLado) return false;
+        if (soSemNascimento && a.nascimento) return false;
         if (
           termo &&
           !a.nome.toLowerCase().includes(termo) &&
@@ -58,9 +60,16 @@ export default function AtletasPage() {
         return true;
       })
       .sort((a, b) => a.nome.localeCompare(b.nome));
-  }, [estado.atletas, busca, filtroSexo, filtroLado]);
+  }, [estado.atletas, busca, filtroSexo, filtroLado, soSemNascimento]);
 
-  const paginacao = usePaginacao(lista, 25, `${busca}|${filtroSexo}|${filtroLado}`);
+  const paginacao = usePaginacao(
+    lista,
+    25,
+    `${busca}|${filtroSexo}|${filtroLado}|${soSemNascimento}`
+  );
+
+  // sem data de nascimento o atleta não entra em categoria nenhuma
+  const semNascimento = estado.atletas.filter((a) => !a.nascimento).length;
 
   const salvar = async () => {
     const ok = await executar("salvarAtleta", { atleta: form });
@@ -205,6 +214,21 @@ export default function AtletasPage() {
         </div>
       </Card>
 
+      {semNascimento > 0 && (
+        <Alerta tom="alerta">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              <strong>{semNascimento} atleta(s) sem data de nascimento.</strong> Sem ela o
+              sistema não sabe a categoria e o atleta não aparece no filtro por categoria
+              das inscrições.
+            </span>
+            <Botao variante="secundario" pequeno onClick={() => setSoSemNascimento((v) => !v)}>
+              {soSemNascimento ? "Mostrar todos" : "Ver quem falta"}
+            </Botao>
+          </div>
+        </Alerta>
+      )}
+
       <div className="flex flex-wrap items-end gap-3">
         <Campo rotulo="Buscar" className="min-w-[220px] flex-1">
           <div className="relative">
@@ -274,7 +298,11 @@ export default function AtletasPage() {
                   <td className="px-3 py-2 text-ink-2">{a.apelido || "—"}</td>
                   <td className="px-3 py-2 text-ink-2">{a.cidade || "—"}</td>
                   <td className="px-3 py-2 tabular-nums text-ink-2">
-                    {dataBr(a.nascimento)}
+                    {a.nascimento ? (
+                      dataBr(a.nascimento)
+                    ) : (
+                      <span className="font-semibold text-[var(--color-alerta)]">falta</span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-ink-2">
                     {a.sexo === "F" ? "Feminino" : "Masculino"}

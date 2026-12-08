@@ -44,6 +44,25 @@ export function categoriaDoAtleta(
   return faixa?.nome ?? null;
 }
 
+/**
+ * O atleta cabe na categoria escolhida (sexo e faixa de idade na data do
+ * evento)? Usado para filtrar a lista ao montar inscrições: escolhendo 40+,
+ * só aparece quem tem de 40 a 49 nesse dia. Sem data de nascimento não dá
+ * para saber, então não aparece. Categoria fora das faixas não filtra nada.
+ */
+export function atletaCabeNaCategoria(
+  atleta: Atleta,
+  categoria: string,
+  config: Config,
+  dataDoEvento: string
+): boolean {
+  const faixa = config.faixas.find((f) => f.nome === categoria);
+  if (!faixa) return true;
+  if (!atleta.nascimento || atleta.sexo !== faixa.sexo) return false;
+  const idade = idadeNaData(atleta.nascimento, dataDoEvento);
+  return idade >= faixa.idadeMin && idade <= faixa.idadeMax;
+}
+
 export const categoriasAtivas = (config: Config) =>
   config.faixas.filter((f) => f.ativa).map((f) => f.nome);
 
@@ -798,11 +817,12 @@ export function podeAbrirEtapaDuplas(
   return podeAvancar(estado, campeonato);
 }
 
+/** Torneio de duplas: grupos sempre de 3 duplas (regra do cliente). */
+export const DUPLAS_POR_GRUPO = 3;
+
 /** Quantos ocupantes cabem num grupo: atletas no sorteio, duplas no outro. */
 export const tamanhoDoGrupo = (campeonato: Campeonato) =>
-  ehDuplasFechadas(campeonato)
-    ? campeonato.duplasPorGrupo || 3
-    : campeonato.atletasPorGrupo || 4;
+  ehDuplasFechadas(campeonato) ? DUPLAS_POR_GRUPO : campeonato.atletasPorGrupo || 4;
 
 /**
  * REGRA A CONFIRMAR COM O CLIENTE — a dupla joga na categoria do atleta MAIS

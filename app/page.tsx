@@ -192,17 +192,9 @@ export default function Campeonatos() {
             {duplasFechadas ? (
               <Campo
                 rotulo="Duplas por grupo"
-                dica="Grupo nunca fica com menos de 3: o resto engorda os últimos"
+                dica="Sempre 3. Se o total não fechar, a sobra completa grupos de 4"
               >
-                <Entrada
-                  type="number"
-                  min={3}
-                  max={8}
-                  value={form.duplasPorGrupo}
-                  onChange={(e) =>
-                    setForm({ ...form, duplasPorGrupo: Number(e.target.value) })
-                  }
-                />
+                <Entrada value="3 duplas" disabled readOnly />
               </Campo>
             ) : (
               <Campo rotulo="Atletas por grupo">

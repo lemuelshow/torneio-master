@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { erroDeArmazenamento, gravarEstado, lerEstado } from "@/lib/armazenamento";
 import { naFila } from "@/lib/fila";
 import {
-  ORDEM_ETAPAS, SUFIXO_ETAPA_DUPLAS, categoriaDaDupla, categoriasAtivas,
+  DUPLAS_POR_GRUPO, ORDEM_ETAPAS, SUFIXO_ETAPA_DUPLAS, categoriaDaDupla, categoriasAtivas,
   categoriasDoCampeonato, chaveDoIntegrante, ehDuplasFechadas, etapaDuplasDe,
   gerarChaveCruzamento, gerarMataMata, jogosDoGrupo, novoId, ordemEtapas,
   podeAbrirEtapaDuplas, podeAvancar, propagarMataMata, sortearDuplas,
@@ -218,6 +218,12 @@ async function processar(request: Request) {
       if (nome.length < 3) return erro("Informe o nome do atleta.");
       if (!texto(a.nascimento))
         return erro("Informe a data de nascimento — ela define a categoria.");
+      {
+        const ano = Number(texto(a.nascimento).slice(0, 4));
+        const hoje = new Date().toISOString().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(texto(a.nascimento)) || ano < 1900 || texto(a.nascimento) > hoje)
+          return erro("Data de nascimento inválida — confira o dia, o mês e o ano.");
+      }
 
       const id = texto(a.id) || novoId("AT");
       // o mesmo nome escrito de outro jeito ("JOÃO" / "Joao") avisa, mas não trava
@@ -315,7 +321,7 @@ async function processar(request: Request) {
         local: texto(x.local),
         valorInscricao: numero(x.valorInscricao) ?? estado.config.valorInscricao,
         atletasPorGrupo: numero(x.atletasPorGrupo) ?? estado.config.atletasPorGrupo,
-        duplasPorGrupo: numero(x.duplasPorGrupo) ?? 3,
+        duplasPorGrupo: DUPLAS_POR_GRUPO,
         formato: paraFormato(x.formato),
         corteDeClassificacao: paraCorte(x.corteDeClassificacao),
         etapa: "participantes",
@@ -341,8 +347,7 @@ async function processar(request: Request) {
           numero(x.valorInscricao) ?? estado.campeonatos[indice].valorInscricao,
         atletasPorGrupo:
           numero(x.atletasPorGrupo) ?? estado.campeonatos[indice].atletasPorGrupo,
-        duplasPorGrupo:
-          numero(x.duplasPorGrupo) ?? estado.campeonatos[indice].duplasPorGrupo,
+        duplasPorGrupo: DUPLAS_POR_GRUPO,
         // o formato não muda depois de criado: mudaria o significado dos grupos
         corteDeClassificacao: x.corteDeClassificacao
           ? paraCorte(x.corteDeClassificacao)
@@ -393,7 +398,7 @@ async function processar(request: Request) {
         // a inscrição já foi paga no torneio principal
         valorInscricao: 0,
         atletasPorGrupo: principal.atletasPorGrupo,
-        duplasPorGrupo: principal.duplasPorGrupo || 3,
+        duplasPorGrupo: DUPLAS_POR_GRUPO,
         formato: "duplas_fechadas",
         corteDeClassificacao: principal.corteDeClassificacao,
         etapa: "participantes",

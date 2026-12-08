@@ -107,6 +107,12 @@ R$ — a planilha é para ser usada, não só lida por máquina.
 tem 49 no cadastro e completa 50 até o evento é enquadrado no 50+. As faixas
 saem da aba Faixas (padrão 40–49, 50–59, 60–69, 70+ e Feminino 40+).
 
+**Filtro por categoria.** Ao inscrever (atletas no sorteio, duplas no
+torneio de duplas), escolher a categoria primeiro faz a lista mostrar só quem
+cabe nela na data do torneio: no 40+, homens de 40 a 49; no Feminino, mulheres
+de 40 anos para cima, sem limite. A data de nascimento é obrigatória no
+cadastro, e a Base de atletas avisa quem ainda está sem ela.
+
 **Inscrição.** Sempre 4 parcelas, com situação individual (`2/4`), total pago e
 saldo por atleta — **por campeonato**. O mesmo atleta pode estar em vários
 campeonatos com pagamentos independentes, e um atleta inscrito em algum
@@ -149,9 +155,9 @@ confronto sem as duas duplas. O vencedor de cada jogo é levado à fase seguinte
 automaticamente. Placar aceita só números inteiros de 0 a 99, e empate no
 mata-mata é recusado.
 
-**Duplas fechadas — grupos e corte.** O número de grupos sai do total de
-duplas dividido pelo tamanho escolhido (arredondado), sem nunca formar grupo
-com menos de 3 duplas — 7 duplas em grupos de 4 viram 2 grupos (4 e 3). Cabeças
+**Duplas fechadas — grupos e corte.** Grupos **sempre de 3 duplas**. Quando o
+total não fecha em múltiplo de 3, a sobra completa grupos de 4 — 7 duplas viram
+2 grupos (3 e 4), 10 viram 3 grupos (3, 3 e 4). Cabeças
 de chave ficam em grupos diferentes. No corte **"1º e 2º + melhores 3º"** a
 chave tem o menor tamanho potência de 2 que caiba todos os 1º e 2º, e os
 melhores 3º entram só para completar as vagas que sobram (3 grupos → 6 + 2
